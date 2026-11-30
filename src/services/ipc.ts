@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Settings, ScreenCaptureRequest, ScreenCaptureResponse, VisionRequest, VisionResponse } from '../types';
 import { UNFOLD_SYSTEM_PROMPT, UNFOLD_VISION_SYSTEM_PROMPT } from './prompts';
+import { StreamClient, StreamChatMessage } from './StreamClient';
 
 export async function setClickThrough(enabled: boolean): Promise<boolean> {
   try {
@@ -68,16 +69,29 @@ export interface ChatHistoryItem {
   content: string;
 }
 
+export interface SendMessageStreamOptions {
+  signal?: AbortSignal;
+  onTextDelta?: (delta: string, accumulated: string) => void;
+  imageDimensions?: { width: number; height: number };
+}
+
 export async function sendMessage(
   prompt: string,
   conversationId?: string,
   imageBase64?: string,
-  history?: ChatHistoryItem[]
+  history?: ChatHistoryItem[],
+  streamOptions?: SendMessageStreamOptions
 ): Promise<string> {
   const isTauri = typeof window !== 'undefined' && !!(window as any).__TAURI_INTERNALS__;
   if (isTauri) {
-    try {
-      return await invoke<string>('send_message', {
+    const settings = await getSettings();
+    const isLocalProvider =
+      settings.llm_provider === 'ollama' ||
+      settings.llm_provider === 'llama_cpp' ||
+      settings.llm_provider === 'local';
+
+    if (isLocalProvider) {
+      const response = await invoke<string>('send_message', {
         prompt,
         conversation_id: conversationId,
         image_base64: imageBase64,
@@ -89,89 +103,74 @@ export async function sendMessage(
           history,
         },
       });
-    } catch (err) {
-      console.warn('Tauri IPC send_message failed, attempting web direct fetch:', err);
+      if (response) {
+        streamOptions?.onTextDelta?.(response, response);
+      }
+      return response;
     }
   }
 
-  // Web Browser Fallback: Direct CORS fetch to configured LLM provider
-  return await sendWebDirectMessage(prompt, imageBase64);
+  // Web & Cloud Desktop Path: Route through authenticated server-side SSE proxy.
+  // Never reads or transmits raw provider API keys from browser storage.
+  return await sendProxyStreamingMessage(prompt, imageBase64, history, streamOptions);
 }
 
-async function sendWebDirectMessage(prompt: string, imageBase64?: string): Promise<string> {
-  try {
-    const settings = await getSettings();
-    const apiKey = settings.api_key;
-    if (!apiKey) return ''; // Fallback to instant verified blueprint
+async function sendProxyStreamingMessage(
+  prompt: string,
+  imageBase64?: string,
+  history?: ChatHistoryItem[],
+  streamOptions?: SendMessageStreamOptions
+): Promise<string> {
+  const settings = await getSettings();
+  const hasImage = Boolean(imageBase64 && imageBase64.length > 50);
+  const systemPrompt =
+    settings.system_prompt?.trim() || (hasImage ? UNFOLD_VISION_SYSTEM_PROMPT : UNFOLD_SYSTEM_PROMPT);
 
-    let endpoint = 'https://integrate.api.nvidia.com/v1/chat/completions';
-    let model = settings.model || 'nvidia/nemotron-3.5-bolt-e4b';
-
-    const hasImage = Boolean(imageBase64 && imageBase64.length > 50);
-
-    if (hasImage) {
-      if (settings.llm_provider === 'nvidia' || !settings.llm_provider) {
-        endpoint = 'https://integrate.api.nvidia.com/v1/chat/completions';
-        model = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
-      } else if (settings.llm_provider === 'groq') {
-        endpoint = 'https://api.groq.com/openai/v1/chat/completions';
-        model = 'llama-3.2-11b-vision-preview';
-      } else if (settings.llm_provider === 'openai') {
-        endpoint = 'https://api.openai.com/v1/chat/completions';
-        model = 'gpt-4o';
-      }
-    } else {
-      if (settings.llm_provider === 'groq') {
-        endpoint = 'https://api.groq.com/openai/v1/chat/completions';
-        model = settings.model || 'llama-3.3-70b-versatile';
-      } else if (settings.llm_provider === 'openai') {
-        endpoint = 'https://api.openai.com/v1/chat/completions';
-        model = settings.model || 'gpt-4o';
+  const messages: StreamChatMessage[] = [];
+  if (history && history.length > 0) {
+    for (const item of history) {
+      if ((item.role === 'user' || item.role === 'assistant') && item.content?.trim()) {
+        messages.push({ role: item.role, content: item.content });
       }
     }
-
-    // Standard multimodal user message payload
-    const userContent = hasImage
-      ? [
-          {
-            type: 'image_url',
-            image_url: {
-              url: `data:image/jpeg;base64,${imageBase64}`,
-            },
-          },
-          {
-            type: 'text',
-            text: `[SCREEN OBSERVATION CONTEXT]\nCarefully analyze what is on the user's screen (code, UI layout, diagrams, text, or errors).\n\nUser Question:\n${prompt}`,
-          },
-        ]
-      : prompt;
-
-    const systemPrompt = settings.system_prompt?.trim() || (hasImage ? UNFOLD_VISION_SYSTEM_PROMPT : UNFOLD_SYSTEM_PROMPT);
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userContent },
-        ],
-        temperature: settings.temperature ?? 0.7,
-      }),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      return data.choices?.[0]?.message?.content || '';
-    }
-  } catch (err) {
-    console.warn('Web direct LLM fetch error, falling back to local blueprint:', err);
   }
-  return '';
+
+  const dimNote = streamOptions?.imageDimensions
+    ? ` (image dimensions: ${streamOptions.imageDimensions.width}x${streamOptions.imageDimensions.height} pixels)`
+    : '';
+
+  const userContent: StreamChatMessage['content'] = hasImage
+    ? [
+        {
+          type: 'image',
+          source: {
+            type: 'base64',
+            media_type: 'image/jpeg',
+            data: imageBase64!,
+          },
+        },
+        {
+          type: 'text',
+          text: `[SCREEN OBSERVATION CONTEXT${dimNote}]\nCarefully analyze what is on the user's screen (code, UI layout, diagrams, text, or errors).\n\nUser Question:\n${prompt}`,
+        },
+      ]
+    : prompt;
+
+  messages.push({ role: 'user', content: userContent });
+
+  return await StreamClient.getInstance().streamChat(
+    {
+      model: 'claude-sonnet-4-6',
+      system: systemPrompt,
+      messages,
+      max_tokens: 2048,
+      temperature: settings.temperature ?? 0.7,
+    },
+    {
+      signal: streamOptions?.signal,
+      onTextDelta: streamOptions?.onTextDelta,
+    }
+  );
 }
 
 export async function captureScreen(request?: ScreenCaptureRequest): Promise<ScreenCaptureResponse> {

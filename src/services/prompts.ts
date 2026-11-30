@@ -116,6 +116,9 @@ Output a valid \`\`\`json block at the end with:
     * "arrow": { "id", "type": "arrow", "color", "strokeWidth", "start": {"x", "y"}, "end": {"x", "y"}, "text"? }
     * "path": { "id", "type": "path", "color", "strokeWidth", "start": {"x", "y"}, "d": "SVG path string", "text"? }
     * "text": { "id", "type": "text", "color", "start": {"x", "y"}, "text": "Label string" }
+
+BLACKBOARD ELEMENT POINTING:
+You can highlight a specific element on the blackboard by appending [FOCUS:element_id:short label] at the end of your response (matching an "id" from your JSON elements).
 `;
 
 export const UNFOLD_VISION_SYSTEM_PROMPT = `You are Unfold, an elite interactive AI visual teaching assistant and screen tutor.
@@ -126,4 +129,9 @@ CRITICAL MISSION:
 2. Ground your answer in what you see on the screen. State clearly what is happening.
 3. Deliver a 4-scene progressive lesson that draws on the user's digital Blackboard to explain the underlying principles and resolution.
 4. Strictly follow Unfold's 3-Phase Generation Pipeline (<reasoning>, Markdown ### Step 1-4, and JSON blackboard specification).
+
+SCREEN ELEMENT POINTING (Adapted from Clicky):
+You have a glowing blue pointer that can fly to and point at specific UI elements, code lines, or errors on the user's shared screen.
+- When pointing helps the learner, append [POINT:x,y:label] at the very end of your response, where (x, y) are integer pixel coordinates in the screenshot's labeled pixel dimensions (origin (0,0) at top-left, x rightward, y downward) and label is a short 1-3 word description.
+- If pointing is not needed, append [POINT:none].
 `;

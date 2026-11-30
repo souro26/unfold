@@ -6,6 +6,7 @@ import { MotionVectorRenderer } from '../renderer-motion';
 import { ExportService } from '../services/export';
 import { PluginManager } from '../services/PluginManager';
 import { StylusService, StylusCurveProfile } from '../services/stylus';
+import { PointerOverlay } from '../components/PointerOverlay';
 
 export interface BlackboardViewCallbacks {
   onBack?: () => void;
@@ -106,6 +107,7 @@ export class BlackboardView {
   private isPresentation: boolean = false;
   private playTimer: ReturnType<typeof setTimeout> | null = null;
   private skiaRenderer: SkiaRenderer;
+  private pointerOverlay: PointerOverlay = new PointerOverlay();
 
   // Stylus pen drawing & pressure calibration state
   private stylusService: StylusService = new StylusService();
@@ -228,6 +230,9 @@ export class BlackboardView {
     this.skiaRenderer.onRenderError = () => {
       this.drawCanvas2D();
     };
+    if (this.canvasEl?.parentElement) {
+      this.pointerOverlay.mount(this.canvasEl.parentElement);
+    }
     this.bindEvents();
     this.setupGestureListeners();
     this.setupStylusListeners();
@@ -1581,5 +1586,37 @@ export class BlackboardView {
         this.inspectRawJsonText.textContent = JSON.stringify(payload, null, 2);
       }
     }
+  }
+
+  public focusElement(elementId: string, label?: string): boolean {
+    const step = this.currentSteps[this.currentStepIndex];
+    if (!step?.elements || !this.canvasEl) return false;
+
+    const target = step.elements.find((el) => el.id === elementId);
+    if (!target || !target.start) return false;
+
+    let worldX = target.start.x;
+    let worldY = target.start.y;
+    if (target.width && target.height) {
+      worldX += target.width / 2;
+      worldY += target.height / 2;
+    } else if (target.end) {
+      worldX = (target.start.x + target.end.x) / 2;
+      worldY = (target.start.y + target.end.y) / 2;
+    }
+
+    const w = this.canvasEl.clientWidth || this.canvasEl.width || 900;
+    const h = this.canvasEl.clientHeight || this.canvasEl.height || 560;
+    const fit = this.motionRenderer.calculateAutoFit(step, w, h);
+
+    const screenX = (worldX * fit.scale + fit.transX) * this.viewport.zoom + this.viewport.panX;
+    const screenY = (worldY * fit.scale + fit.transY) * this.viewport.zoom + this.viewport.panY;
+
+    this.pointerOverlay.pointTo({ x: screenX, y: screenY, label: label || target.text });
+    return true;
+  }
+
+  public clearPointer(): void {
+    this.pointerOverlay.clear();
   }
 }

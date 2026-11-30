@@ -1,5 +1,6 @@
 import { Settings, LLMProvider } from '../types';
 import { getSettings, saveSettings } from '../services/ipc';
+import { StreamClient } from '../services/StreamClient';
 import { escapeHtml } from '../utils/helpers';
 
 export class SettingsModalComponent {
@@ -75,7 +76,14 @@ export class SettingsModalComponent {
             </select>
           </div>
           <div class="form-group">
-            <label for="apiKeyInput" id="apiKeyLabel">API Key</label>
+            <label for="accessCodeInput">Access Code (Optional, Web Proxy)</label>
+            <input type="password" id="accessCodeInput" class="setting-input" value="" placeholder="Leave blank unless server requires an access code" />
+            <span class="setting-hint" style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block;">
+              Held in memory only. Web mode routes AI, TTS, and STT securely through <code>/api/*</code>.
+            </span>
+          </div>
+          <div class="form-group" id="apiKeyGroup">
+            <label for="apiKeyInput" id="apiKeyLabel">Desktop Local / BYOK API Key</label>
             <input type="password" id="apiKeyInput" class="setting-input" value="${escapeHtml(settings.api_key || '')}" placeholder="Enter your API key" />
             <span class="setting-hint" id="apiKeyHint" style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block;"></span>
           </div>
@@ -159,6 +167,10 @@ export class SettingsModalComponent {
     const visionModelInput = this.modalEl.querySelector('#visionModelInput') as HTMLInputElement;
     const ttsSelect = this.modalEl.querySelector('#ttsSelect') as HTMLSelectElement;
     const apiKeyInput = this.modalEl.querySelector('#apiKeyInput') as HTMLInputElement;
+    const accessCodeInput = this.modalEl.querySelector('#accessCodeInput') as HTMLInputElement | null;
+    if (accessCodeInput) {
+      StreamClient.getInstance().setAccessCode(accessCodeInput.value.trim() || null);
+    }
 
     const newSettings: Settings = {
       llm_provider: (providerSelect.value as LLMProvider) || 'nvidia',

@@ -4,6 +4,7 @@ export interface Message {
   timestamp: number;
   streaming?: boolean;
   image_base64?: string;
+  image_ref?: string;
 }
 
 export interface Conversation {

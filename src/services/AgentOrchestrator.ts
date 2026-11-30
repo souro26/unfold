@@ -3,6 +3,7 @@ import { getSettings, sendMessage } from './ipc';
 import { DecisionEngineLogger } from './DecisionEngineLogger';
 import { getConversationHistory } from './storage';
 import { PromptPipeline } from './PromptPipeline';
+import { LearnerContextStore } from './LearnerContextStore';
 
 export interface PedagogyMilestone {
   stageNumber: number;
@@ -82,7 +83,12 @@ export class AgentOrchestrator {
     userPrompt: string,
     conversationId: string,
     screenImageBase64?: string,
-    onProgress?: (status: AgentProgressStatus) => void
+    onProgress?: (status: AgentProgressStatus) => void,
+    streamOptions?: {
+      signal?: AbortSignal;
+      onTextDelta?: (delta: string, accumulated: string) => void;
+      imageDimensions?: { width: number; height: number };
+    }
   ): Promise<AgentExecutionResult> {
     const cleanPrompt = userPrompt.trim();
     const logger = DecisionEngineLogger.getInstance();
@@ -105,10 +111,9 @@ export class AgentOrchestrator {
         detail: 'Analyzing cognitive hurdles, mental models, and progressive learning milestones...',
       });
 
-      // Small micro-delay allows UI to render the agent thinking state
-      await new Promise((r) => setTimeout(r, 120));
       const pedagogy = this.deconstructPedagogy(cleanPrompt, priorHistory);
       logger.logFold1Pedagogy(pedagogy);
+      void LearnerContextStore.getInstance().recordTopicInteraction(pedagogy.concept, pedagogy.domain);
 
       // -------------------------------------------------------------
       // LAYER 2: Spatial Blueprint & Geometric Coordinate Agent
@@ -119,7 +124,6 @@ export class AgentOrchestrator {
         detail: 'Calculating 2D chalkboard layout, coordinate anchors, SVG paths, and color semantics...',
       });
 
-      await new Promise((r) => setTimeout(r, 120));
       const spatialBlueprint = this.architectSpatialBlueprint(pedagogy);
       logger.logFold2Spatial(spatialBlueprint);
 
@@ -159,7 +163,16 @@ export class AgentOrchestrator {
           content: clean.slice(0, 1000),
         };
       });
-      const rawResponse = await sendMessage(finalAgentPrompt, conversationId, screenImageBase64, historyPayload);
+      const rawResponse = await sendMessage(
+        finalAgentPrompt,
+        conversationId,
+        screenImageBase64,
+        historyPayload,
+        streamOptions
+      );
+      if (!rawResponse || !rawResponse.trim()) {
+        throw new Error('AI provider returned an empty response.');
+      }
       const llmDurationMs = Date.now() - llmStartTime;
 
       logger.logFold4Inference(
@@ -1315,9 +1328,14 @@ export class AgentOrchestrator {
           .join('\n') + '\n'
       : '';
 
+    const learnerMemory = LearnerContextStore.getInstance().formatContextSummary(5);
+    const learnerMemorySection = learnerMemory
+      ? `\nPRIOR LEARNER CONTEXT (Topics recently studied by this learner):\n${learnerMemory}\n`
+      : '';
+
     return `[UNFOLD MULTI-LAYER REASONING TRACE]
 The pedagogical reasoner and spatial architect have completed analysis of the learner's request.
-${conversationContext}
+${conversationContext}${learnerMemorySection}
 LEARNER REQUEST: "${rawPrompt}"
 IDENTIFIED DOMAIN: ${pedagogy.domain.toUpperCase()}
 CORE MENTAL MODEL: ${pedagogy.coreIntuition}

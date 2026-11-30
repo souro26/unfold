@@ -1,6 +1,14 @@
+import { PointerOverlay } from '../components/PointerOverlay';
+
 export interface ScreenTeachViewCallbacks {
   onExit: () => void;
   onToggleAgent?: () => void;
+}
+
+export interface CapturedFrameData {
+  base64: string;
+  width: number;
+  height: number;
 }
 
 export class ScreenTeachView {
@@ -20,6 +28,8 @@ export class ScreenTeachView {
 
   // Active media stream for live screen feed
   private mediaStream: MediaStream | null = null;
+  private pointerOverlay: PointerOverlay = new PointerOverlay();
+  private lastCaptureDimensions: { width: number; height: number } | null = null;
 
   constructor(callbacks: ScreenTeachViewCallbacks) {
     this.callbacks = callbacks;
@@ -32,6 +42,10 @@ export class ScreenTeachView {
     this.statusPill = document.getElementById('screenTeachStatusPill');
     this.statusText = document.getElementById('screenTeachStatusText');
     this.changeBtn = document.getElementById('screenTeachChangeBtn') as HTMLButtonElement | null;
+
+    if (this.container) {
+      this.pointerOverlay.mount(this.container);
+    }
 
     this.bindEvents();
   }
@@ -72,10 +86,32 @@ export class ScreenTeachView {
   public exit(): void {
     if (!this.active) return;
     this.active = false;
+    this.pointerOverlay.clear();
     this.stopScreenShare();
     document.body.classList.remove('screen-overlay-mode');
     document.querySelector('.app')?.classList.remove('screen-overlay-mode');
     this.callbacks.onExit();
+  }
+
+  public pointAtImageCoordinate(imageX: number, imageY: number, label?: string): void {
+    if (!this.container || !this.lastCaptureDimensions) return;
+    const mapped = PointerOverlay.mapImagePointToContainer(
+      imageX,
+      imageY,
+      this.lastCaptureDimensions.width,
+      this.lastCaptureDimensions.height,
+      this.container,
+      this.video
+    );
+    this.pointerOverlay.pointTo({ x: mapped.x, y: mapped.y, label });
+  }
+
+  public clearPointer(): void {
+    this.pointerOverlay.clear();
+  }
+
+  public getLastCaptureDimensions(): { width: number; height: number } | null {
+    return this.lastCaptureDimensions;
   }
 
   public isActive(): boolean {
@@ -128,17 +164,40 @@ export class ScreenTeachView {
   }
 
   public async captureCurrentFrame(): Promise<string | undefined> {
-    // 1. If we have an active video stream in the web viewport, grab current frame directly
+    const data = await this.captureCurrentFrameWithMetadata();
+    return data?.base64;
+  }
+
+  public async captureCurrentFrameWithMetadata(): Promise<CapturedFrameData | undefined> {
+    // 1. If we have an active video stream in the web viewport, downscale to max 1280px (Clicky pattern)
     if (this.video && this.video.videoWidth > 0 && this.video.videoHeight > 0) {
       try {
+        const srcW = this.video.videoWidth;
+        const srcH = this.video.videoHeight;
+        const maxDim = 1280;
+        let targetW = srcW;
+        let targetH = srcH;
+        if (srcW > maxDim || srcH > maxDim) {
+          const ratio = srcW / srcH;
+          if (srcW >= srcH) {
+            targetW = maxDim;
+            targetH = Math.max(1, Math.round(maxDim / ratio));
+          } else {
+            targetH = maxDim;
+            targetW = Math.max(1, Math.round(maxDim * ratio));
+          }
+        }
+
         const canvas = document.createElement('canvas');
-        canvas.width = this.video.videoWidth;
-        canvas.height = this.video.videoHeight;
+        canvas.width = targetW;
+        canvas.height = targetH;
         const ctx = canvas.getContext('2d');
         if (ctx) {
-          ctx.drawImage(this.video, 0, 0, canvas.width, canvas.height);
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-          return dataUrl.split(',')[1];
+          ctx.drawImage(this.video, 0, 0, targetW, targetH);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          const base64 = dataUrl.split(',')[1];
+          this.lastCaptureDimensions = { width: targetW, height: targetH };
+          return { base64, width: targetW, height: targetH };
         }
       } catch (err) {
         console.warn('Failed to snapshot frame from live video:', err);
@@ -150,7 +209,17 @@ export class ScreenTeachView {
       try {
         const { captureScreen } = await import('../services/ipc');
         const capture = await captureScreen();
-        return capture.image_base64;
+        if (capture?.image_base64) {
+          this.lastCaptureDimensions = {
+            width: capture.width || 1280,
+            height: capture.height || 720,
+          };
+          return {
+            base64: capture.image_base64,
+            width: this.lastCaptureDimensions.width,
+            height: this.lastCaptureDimensions.height,
+          };
+        }
       } catch (err) {
         console.warn('Native screen capture failed:', err);
       }

@@ -18,6 +18,17 @@ import { HomeView } from './views/HomeView';
 import { ScreenTeachView } from './views/ScreenTeachView';
 import { BlackboardView } from './views/BlackboardView';
 import { AgentOrchestrator } from './services/AgentOrchestrator';
+import { CompanionController } from './services/CompanionController';
+import { SpeechService } from './services/speech';
+import { VoiceInputService } from './services/VoiceInputService';
+import { StreamClient } from './services/StreamClient';
+import { LearnerContextStore } from './services/LearnerContextStore';
+import { escapeHtml } from './utils/helpers';
+import {
+  extractSpeakableSentences,
+  parsePointingTags,
+  stripPointingTagsForSpeech,
+} from './utils/pointParser';
 
 export class App {
   private sidebar: SidebarComponent;
@@ -31,7 +42,8 @@ export class App {
   private conversations: Conversation[] = [];
   private activeConversationId: string | null = null;
   private isClickThrough: boolean = false;
-  private isStreaming: boolean = false;
+  private companion: CompanionController = new CompanionController();
+  private voiceInput: VoiceInputService;
   private messagesContainer: HTMLElement;
 
   constructor() {
@@ -46,9 +58,37 @@ export class App {
       onDeleteConversation: (id) => this.handleDeleteConversation(id),
     });
 
+    this.voiceInput = new VoiceInputService({
+      onStateChange: (state) => {
+        this.composer.setPttActive(state === 'connecting' || state === 'listening' || state === 'finalizing');
+      },
+      onPartialTranscript: (partial) => {
+        this.composer.setValue(partial);
+      },
+      onAudioLevel: (level) => {
+        this.composer.setPttAudioLevel(level);
+      },
+      onError: (msg) => {
+        console.warn('Voice input error:', msg);
+      },
+    });
+
     this.composer = new ComposerComponent({
       onSendMessage: (text) => this.handleSendMessage(text),
       onExitOverlay: () => this.exitScreenOverlay(),
+      onCancelRequest: () => {
+        this.companion.cancel();
+        SpeechService.stop();
+        this.screenTeachView.clearPointer();
+        this.blackboardView.clearPointer();
+      },
+      onPttStart: () => this.startPushToTalk(),
+      onPttEnd: () => void this.finishPushToTalk(),
+    });
+
+    this.companion.subscribe((snap) => {
+      const busy = snap.state === 'processing' || snap.state === 'streaming' || snap.state === 'cancelling';
+      this.composer.setDisabled(busy);
     });
 
     this.agentPanel = new AgentPanelComponent({
@@ -202,9 +242,9 @@ export class App {
     if (area) area.scrollTop = area.scrollHeight;
   }
 
-  public async handleSendMessage(text: string): Promise<void> {
+  public async handleSendMessage(text: string, options?: { speakResponse?: boolean }): Promise<void> {
     const trimmed = text ? text.trim() : '';
-    if (!trimmed || this.isStreaming) return;
+    if (!trimmed) return;
     text = trimmed;
 
     if (!this.activeConversationId) {
@@ -216,10 +256,24 @@ export class App {
     this.agentPanel.open();
     this.messagesContainer.style.display = 'flex';
 
+    // Barge-in: stop prior speech & pointers immediately on new request
+    SpeechService.stop();
+    this.screenTeachView.clearPointer();
+    this.blackboardView.clearPointer();
+
     let screenImageBase64: string | undefined = undefined;
+    let screenImageDimensions: { width: number; height: number } | undefined = undefined;
     if (this.screenTeachView.isActive()) {
       try {
-        screenImageBase64 = await this.screenTeachView.captureCurrentFrame();
+        if (typeof this.screenTeachView.captureCurrentFrameWithMetadata === 'function') {
+          const captured = await this.screenTeachView.captureCurrentFrameWithMetadata();
+          screenImageBase64 = captured?.base64;
+          if (captured) {
+            screenImageDimensions = { width: captured.width, height: captured.height };
+          }
+        } else {
+          screenImageBase64 = await this.screenTeachView.captureCurrentFrame();
+        }
       } catch (err) {
         console.warn('Screen capture failed:', err);
       }
@@ -238,10 +292,6 @@ export class App {
     this.appendMessageDOM(userMsg);
     this.scrollToBottom();
 
-    // Stream / Request AI response via Multi-Layer Agent Pipeline
-    this.isStreaming = true;
-    this.composer.setDisabled(true);
-
     const assistantMsg: Message = {
       role: 'assistant',
       content: '',
@@ -250,59 +300,10 @@ export class App {
     };
     const msgEl = this.appendMessageDOM(assistantMsg);
     const textEl = msgEl.querySelector('.message-text') as HTMLElement;
+    textEl.innerHTML = `<div class="message-streaming-status">Connecting to AI…</div>`;
+    this.scrollToBottom();
 
-    const updatePipelineHUD = (activeLayer: 1 | 2 | 3) => {
-      textEl.innerHTML = `
-        <div class="agent-thinking-pipeline">
-          <div class="agent-pipeline-header">
-            <span>🧠 Multi-Layer Agent Reasoning Engine</span>
-          </div>
-          <div class="agent-pipeline-steps">
-            <div class="agent-step-item ${activeLayer === 1 ? 'active' : 'completed'}" id="agentStep1">
-              <span class="agent-step-icon">${activeLayer > 1 ? '✓' : '1'}</span>
-              <span class="agent-step-text">Layer 1: Concept & Pedagogical Deconstruction</span>
-            </div>
-            <div class="agent-step-item ${activeLayer === 2 ? 'active' : (activeLayer > 2 ? 'completed' : '')}" id="agentStep2">
-              <span class="agent-step-icon">${activeLayer > 2 ? '✓' : '2'}</span>
-              <span class="agent-step-text">Layer 2: Spatial Blueprint & Coordinate Geometry</span>
-            </div>
-            <div class="agent-step-item ${activeLayer === 3 ? 'active' : ''}" id="agentStep3">
-              <span class="agent-step-icon">3</span>
-              <span class="agent-step-text">Layer 3: Drawing Agent Synthesis (Rough.js)</span>
-            </div>
-          </div>
-        </div>
-      `;
-      this.scrollToBottom();
-    };
-
-    updatePipelineHUD(1);
-
-    try {
-      const orchestrator = AgentOrchestrator.getInstance();
-      const result = await orchestrator.executePipeline(
-        text,
-        this.activeConversationId!,
-        screenImageBase64,
-        (status) => {
-          updatePipelineHUD(status.layer);
-        }
-      );
-
-      assistantMsg.content = result.markdownResponse;
-      assistantMsg.streaming = false;
-
-      // Render markdown response + collapsible multi-layer reasoning disclosure
-      const markdownHtml = renderMarkdown(result.markdownResponse);
-      const reasoningDisclosureHtml = `
-        <details class="agent-reasoning-disclosure">
-          <summary>🧠 View Multi-Layer Agent Reasoning Trace</summary>
-          <div class="agent-reasoning-content"><strong>[LAYER 1: PEDAGOGICAL DECONSTRUCTION]</strong>\n${result.trace.pedagogicalReasoning}\n\n<strong>[LAYER 2: SPATIAL BLUEPRINT & COORDINATES]</strong>\n${result.trace.spatialBlueprintReasoning}\n\n<strong>[LAYER 3: MASTER PROMPT SYNTHESIS]</strong>\n${result.trace.synthesisReasoning}</div>
-        </details>
-      `;
-      textEl.innerHTML = markdownHtml + reasoningDisclosureHtml;
-
-      // Re-bind code copy buttons
+    const bindCopyButtons = () => {
       msgEl.querySelectorAll('.copy-code-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const code = (btn as HTMLElement).dataset.code || '';
@@ -311,9 +312,79 @@ export class App {
           setTimeout(() => (btn.textContent = 'Copy'), 2000);
         });
       });
+    };
 
-      // Automatically launch and render the blackboard plan with Rough.js
-      const isBlackboardIntent = this.blackboardView.isOpen() || /blackboard|draw|diagram|visualiz|sketch|canvas|teach\s+me|what\s+is/i.test(text);
+    let spokenOffset = 0;
+
+    try {
+      const outcome = await this.companion.runRequest(async (ctx) => {
+        const orchestrator = AgentOrchestrator.getInstance();
+        return await orchestrator.executePipeline(
+          text,
+          this.activeConversationId!,
+          screenImageBase64,
+          undefined,
+          {
+            signal: ctx.signal,
+            imageDimensions: screenImageDimensions,
+            onTextDelta: (_delta, accumulated) => {
+              if (!ctx.isCurrent()) return;
+              ctx.markStreaming();
+              const display = stripPointingTagsForSpeech(accumulated);
+              assistantMsg.content = accumulated;
+              textEl.innerHTML = renderMarkdown(display || accumulated);
+
+              if (options?.speakResponse) {
+                const { sentences, nextOffset } = extractSpeakableSentences(accumulated, spokenOffset);
+                spokenOffset = nextOffset;
+                for (const sentence of sentences) {
+                  SpeechService.enqueueSentence(sentence);
+                }
+              }
+
+              this.scrollToBottom();
+            },
+          }
+        );
+      });
+
+      if (outcome.status === 'cancelled') {
+        SpeechService.stop();
+        assistantMsg.streaming = false;
+        const partial = stripPointingTagsForSpeech(assistantMsg.content);
+        textEl.innerHTML =
+          (partial ? renderMarkdown(partial) : '') +
+          `<div class="message-cancelled-badge">Request cancelled.</div>`;
+        bindCopyButtons();
+        return;
+      }
+
+      const result = outcome.result;
+      const parsedTags = parsePointingTags(result.markdownResponse);
+      assistantMsg.content = parsedTags.cleanText;
+      assistantMsg.streaming = false;
+
+      const markdownHtml = renderMarkdown(parsedTags.cleanText);
+      const reasoningDisclosureHtml = `
+        <details class="agent-reasoning-disclosure">
+          <summary>🧠 View Multi-Layer Agent Reasoning Trace</summary>
+          <div class="agent-reasoning-content"><strong>[LAYER 1: PEDAGOGICAL DECONSTRUCTION]</strong>\n${escapeHtml(result.trace.pedagogicalReasoning)}\n\n<strong>[LAYER 2: SPATIAL BLUEPRINT & COORDINATES]</strong>\n${escapeHtml(result.trace.spatialBlueprintReasoning)}\n\n<strong>[LAYER 3: MASTER PROMPT SYNTHESIS]</strong>\n${escapeHtml(result.trace.synthesisReasoning)}</div>
+        </details>
+      `;
+      textEl.innerHTML = markdownHtml + reasoningDisclosureHtml;
+      bindCopyButtons();
+
+      if (parsedTags.point && this.screenTeachView.isActive()) {
+        this.screenTeachView.pointAtImageCoordinate(
+          parsedTags.point.x,
+          parsedTags.point.y,
+          parsedTags.point.label
+        );
+      }
+
+      const isBlackboardIntent =
+        this.blackboardView.isOpen() ||
+        /blackboard|draw|diagram|visualiz|sketch|canvas|teach\s+me|what\s+is/i.test(text);
       if (isBlackboardIntent || result.plan.steps.length > 0) {
         if (!this.blackboardView.isOpen()) {
           this.enterBlackboard();
@@ -324,26 +395,56 @@ export class App {
             spatial_layout: result.trace.spatialBlueprintReasoning,
           };
           this.blackboardView.open(result.plan.steps, reasoningPayload, result.plan.rawJson);
+          if (parsedTags.focus) {
+            this.blackboardView.focusElement(parsedTags.focus.elementId, parsedTags.focus.label);
+          }
         }
       }
 
       addMessageToConversation(this.activeConversationId!, assistantMsg);
       this.conversations = loadConversations();
       this.sidebar.renderConversations(this.conversations, this.activeConversationId);
-    } catch (err) {
-      console.error('Multi-layer agent pipeline failed:', err);
-      const errText = 'Error: Failed to get response. Please check your API key in Settings.';
-      textEl.innerHTML = `<span style="color:var(--danger-color)">${errText}</span>`;
-      assistantMsg.content = errText;
+    } catch (err: any) {
+      console.error('Streaming inference failed:', err);
+      const errMsg = err?.message || 'Inference failed. Please try again.';
+      assistantMsg.content = `Error: ${errMsg}`;
       assistantMsg.streaming = false;
-      addMessageToConversation(this.activeConversationId!, assistantMsg);
-      this.conversations = loadConversations();
-      this.sidebar.renderConversations(this.conversations, this.activeConversationId);
+      textEl.innerHTML = `
+        <div class="message-error-banner" role="alert">
+          <span>${escapeHtml(errMsg)}</span>
+          <button type="button" class="message-retry-btn">Retry</button>
+        </div>
+      `;
+      textEl.querySelector('.message-retry-btn')?.addEventListener('click', () => {
+        this.companion.resetError();
+        this.handleSendMessage(text);
+      });
     } finally {
-      this.isStreaming = false;
-      this.composer.setDisabled(false);
       this.composer.focus();
       this.scrollToBottom();
+    }
+  }
+
+  public async startPushToTalk(): Promise<void> {
+    // Clicky barge-in: pressing PTT cancels active inference and stops speech immediately
+    this.companion.cancel();
+    SpeechService.stop();
+    this.screenTeachView.clearPointer();
+    this.blackboardView.clearPointer();
+    const keyterms = LearnerContextStore.getInstance()
+      .getRecentTopicsSync(5)
+      .map((t) => t.topic);
+    try {
+      await this.voiceInput.start({ keyterms });
+    } catch {}
+  }
+
+  public async finishPushToTalk(): Promise<void> {
+    if (!this.voiceInput.isActive()) return;
+    const transcript = await this.voiceInput.stopAndGetTranscript();
+    if (transcript) {
+      this.composer.setValue('');
+      await this.handleSendMessage(transcript, { speakResponse: true });
     }
   }
 
@@ -361,6 +462,7 @@ export class App {
   }
 
   public enterScreenOverlay(): void {
+    StreamClient.getInstance().warmUp();
     this.screenTeachView.enter();
     this.homeView.hide();
     this.composer.show();
@@ -377,6 +479,7 @@ export class App {
   }
 
   public enterBlackboard(): void {
+    StreamClient.getInstance().warmUp();
     this.homeView.hide();
     this.blackboardView.open([]);
     this.composer.show();

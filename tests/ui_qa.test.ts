@@ -48,6 +48,7 @@ function setupFullDOM(): void {
                 <div class="composer-actions">
                   <button class="composer-btn" id="attachBtn"></button>
                   <button class="composer-btn send" id="sendBtn"></button>
+                  <button class="composer-btn cancel" id="cancelBtn" style="display: none;"></button>
                   <button class="composer-btn overlay-close-trigger" id="overlayCloseTrigger"></button>
                 </div>
               </div>
@@ -285,8 +286,42 @@ describe('End-to-End UI & QA Test Suite', () => {
       await app.handleSendMessage('What is consensus?');
 
       const msgsHtml = document.getElementById('messages')?.innerHTML || '';
-      expect(msgsHtml).toContain('Error: Failed to get response');
+      expect(msgsHtml).toContain('message-error-banner');
+      expect(msgsHtml).toContain('Network offline or rate limit');
       expect(document.getElementById('composerInput')).not.toBeNull();
+    });
+
+    it('streams incremental deltas into AgentPanel and cancels cleanly via cancelBtn', async () => {
+      const app = new App();
+      const cancelBtn = document.getElementById('cancelBtn') as HTMLButtonElement;
+      const sendBtn = document.getElementById('sendBtn') as HTMLButtonElement;
+
+      vi.spyOn(ipc, 'sendMessage').mockImplementation(async (_p, _c, _i, _h, opts) => {
+        opts?.onTextDelta?.('Streaming ', 'Streaming ');
+        expect(document.getElementById('messages')?.innerHTML).toContain('Streaming');
+        expect(cancelBtn.style.display).toBe('inline-flex');
+        expect(sendBtn.style.display).toBe('none');
+
+        // Simulate user clicking cancel mid-stream
+        cancelBtn.click();
+
+        await new Promise((_resolve, reject) => {
+          opts?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+          if (opts?.signal?.aborted) {
+            reject(new DOMException('Aborted', 'AbortError'));
+          }
+        });
+        return '';
+      });
+
+      await app.handleSendMessage('Explain streams');
+      const msgsHtml = document.getElementById('messages')?.innerHTML || '';
+      expect(msgsHtml).toContain('Streaming');
+      expect(msgsHtml).toContain('Request cancelled.');
+      expect(cancelBtn.style.display).toBe('none');
+      expect(sendBtn.style.display).toBe('');
     });
   });
 

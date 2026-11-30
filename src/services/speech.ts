@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getSettings } from './ipc';
+import { StreamClient } from './StreamClient';
+import { stripPointingTagsForSpeech } from '../utils/pointParser';
 
 export interface SpeechOptions {
   rate?: number;
@@ -23,7 +25,11 @@ export class SpeechService {
   private static selectedVoice: SpeechSynthesisVoice | null = null;
   private static selectedLang: string = 'en-US';
   private static currentAudio: HTMLAudioElement | null = null;
+  private static currentAudioUrl: string | null = null;
   private static activeSessionId: number = 0;
+  private static sentenceQueue: Array<{ text: string; options: SpeechOptions }> = [];
+  private static isProcessingQueue: boolean = false;
+  private static activeTtsAbort: AbortController | null = null;
 
   static {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -125,7 +131,7 @@ export class SpeechService {
    * Process text and SSML tags (e.g. <break>, <emphasis>) into TTS-friendly phrases
    */
   public static parseSSML(input: string): string {
-    return input
+    return stripPointingTagsForSpeech(input)
       // Convert breaks to ellipses / punctuation for natural pauses in Web Speech API
       .replace(/<break\s+time=["']?(\d+m?s)["']?\s*\/?>/gi, ' ... ')
       .replace(/<break\s*\/?>/gi, ' ... ')
@@ -328,11 +334,137 @@ export class SpeechService {
     playNextChunk();
   }
 
+  /**
+   * Queues a completed sentence for sequential playback while the LLM is still streaming.
+   * Uses /api/tts (ElevenLabs) when configured and falls back cleanly to Web Speech API.
+   */
+  public static enqueueSentence(text: string, options: SpeechOptions = {}): void {
+    const clean = this.parseSSML(text);
+    if (!clean) return;
+    this.sentenceQueue.push({ text: clean, options });
+    if (!this.isProcessingQueue) {
+      void this.drainSentenceQueue();
+    }
+  }
+
+  private static async drainSentenceQueue(): Promise<void> {
+    if (this.isProcessingQueue) return;
+    this.isProcessingQueue = true;
+    const sessionId = this.activeSessionId;
+
+    try {
+      while (this.sentenceQueue.length > 0 && sessionId === this.activeSessionId) {
+        const next = this.sentenceQueue.shift()!;
+        await this.playSingleSentence(next.text, next.options, sessionId);
+      }
+    } finally {
+      this.isProcessingQueue = false;
+    }
+  }
+
+  private static async playSingleSentence(
+    cleanText: string,
+    options: SpeechOptions,
+    sessionId: number
+  ): Promise<void> {
+    if (sessionId !== this.activeSessionId) return;
+
+    // 1. Try Web Proxy Neural TTS (/api/tts)
+    try {
+      const abort = new AbortController();
+      this.activeTtsAbort = abort;
+      const audioBuf = await StreamClient.getInstance().synthesizeTTS(cleanText, abort.signal);
+      if (sessionId !== this.activeSessionId) return;
+      const blob = new Blob([audioBuf], { type: 'audio/mpeg' });
+      const url = URL.createObjectURL(blob);
+      await this.playAudioUrl(url, options, sessionId);
+      return;
+    } catch (err: any) {
+      if (err?.code === 'aborted' || sessionId !== this.activeSessionId) return;
+      // Fall back to Web Speech API if /api/tts is unconfigured or unavailable
+    } finally {
+      this.activeTtsAbort = null;
+    }
+
+    // 2. Fallback to Web Speech API
+    await new Promise<void>((resolve) => {
+      if (sessionId !== this.activeSessionId) {
+        resolve();
+        return;
+      }
+      this.speakWithWebSpeech(cleanText, {
+        ...options,
+        onEnd: () => {
+          options.onEnd?.();
+          resolve();
+        },
+        onError: (e) => {
+          options.onError?.(e);
+          resolve();
+        },
+      });
+    });
+  }
+
+  private static playAudioUrl(
+    url: string,
+    options: SpeechOptions,
+    sessionId: number
+  ): Promise<void> {
+    return new Promise((resolve) => {
+      if (sessionId !== this.activeSessionId) {
+        URL.revokeObjectURL(url);
+        resolve();
+        return;
+      }
+
+      const audio = new Audio(url);
+      this.currentAudio = audio;
+      this.currentAudioUrl = url;
+      options.onStart?.();
+
+      const cleanup = () => {
+        if (this.currentAudio === audio) {
+          this.currentAudio = null;
+        }
+        if (this.currentAudioUrl === url) {
+          URL.revokeObjectURL(url);
+          this.currentAudioUrl = null;
+        }
+      };
+
+      audio.onended = () => {
+        cleanup();
+        if (sessionId === this.activeSessionId) options.onEnd?.();
+        resolve();
+      };
+      audio.onerror = () => {
+        cleanup();
+        resolve();
+      };
+
+      audio.play().catch(() => {
+        cleanup();
+        resolve();
+      });
+    });
+  }
+
   static stop(): void {
     this.activeSessionId++;
+    this.sentenceQueue = [];
+    this.isProcessingQueue = false;
+    if (this.activeTtsAbort) {
+      this.activeTtsAbort.abort();
+      this.activeTtsAbort = null;
+    }
     if (this.currentAudio) {
       this.currentAudio.pause();
       this.currentAudio = null;
+    }
+    if (this.currentAudioUrl) {
+      URL.revokeObjectURL(this.currentAudioUrl);
+      this.currentAudioUrl = null;
     }
     if (this.synth) {
       this.synth.cancel();

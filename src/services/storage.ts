@@ -1,5 +1,6 @@
 import { Conversation, Message } from '../types';
 import { generateId } from '../utils/helpers';
+import { LearnerContextStore } from './LearnerContextStore';
 
 const STORAGE_KEY = 'unfold_conversations';
 const CURRENT_CONV_KEY = 'unfold_current_conv_id';
@@ -77,7 +78,16 @@ export function addMessageToConversation(convId: string, message: Message): Conv
         conv.title = cleanSnippet;
       }
     }
-    conv.messages.push(message);
+    // Offload heavy base64 screenshots to IndexedDB so localStorage never hits 5MB quota
+    let storedMessage: Message = message;
+    if (message.image_base64) {
+      const imageRef = message.image_ref || generateId('img');
+      void LearnerContextStore.getInstance().saveImage(imageRef, message.image_base64);
+      const { image_base64: _dropped, ...rest } = message;
+      storedMessage = { ...rest, image_ref: imageRef };
+    }
+
+    conv.messages.push(storedMessage);
     conv.updated_at = Date.now();
     saveConversations(list);
   }

@@ -1,6 +1,9 @@
 export interface ComposerCallbacks {
   onSendMessage: (text: string) => void;
   onExitOverlay?: () => void;
+  onCancelRequest?: () => void;
+  onPttStart?: () => void;
+  onPttEnd?: () => void;
 }
 
 export class ComposerComponent {
@@ -8,8 +11,11 @@ export class ComposerComponent {
   private wrapperEl: HTMLElement;
   private inputEl: HTMLTextAreaElement;
   private sendBtn: HTMLButtonElement;
+  private cancelBtn: HTMLButtonElement | null;
+  private pttBtn: HTMLButtonElement | null;
   private overlayCloseBtn: HTMLButtonElement | null;
   private callbacks: ComposerCallbacks;
+  private pttHolding: boolean = false;
 
   constructor(callbacks: ComposerCallbacks) {
     this.callbacks = callbacks;
@@ -17,6 +23,8 @@ export class ComposerComponent {
     this.containerEl = (document.getElementById('composerContainer') || this.wrapperEl?.closest('.composer')) as HTMLElement | null;
     this.inputEl = document.getElementById('composerInput') as HTMLTextAreaElement;
     this.sendBtn = document.getElementById('sendBtn') as HTMLButtonElement;
+    this.cancelBtn = document.getElementById('cancelBtn') as HTMLButtonElement | null;
+    this.pttBtn = document.getElementById('pttBtn') as HTMLButtonElement | null;
     this.overlayCloseBtn = document.getElementById('overlayCloseTrigger') as HTMLButtonElement | null;
 
     this.bindEvents();
@@ -32,6 +40,23 @@ export class ComposerComponent {
     });
 
     this.sendBtn?.addEventListener('click', () => this.submit());
+    this.cancelBtn?.addEventListener('click', () => {
+      this.callbacks.onCancelRequest?.();
+    });
+    this.pttBtn?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (this.pttHolding) return;
+      this.pttHolding = true;
+      this.callbacks.onPttStart?.();
+    });
+    const endPtt = () => {
+      if (!this.pttHolding) return;
+      this.pttHolding = false;
+      this.callbacks.onPttEnd?.();
+    };
+    this.pttBtn?.addEventListener('pointerup', endPtt);
+    this.pttBtn?.addEventListener('pointercancel', endPtt);
+    this.pttBtn?.addEventListener('pointerleave', endPtt);
     this.overlayCloseBtn?.addEventListener('click', () => {
       if (this.callbacks.onExitOverlay) {
         this.callbacks.onExitOverlay();
@@ -73,8 +98,45 @@ export class ComposerComponent {
 
   public setDisabled(disabled: boolean): void {
     if (this.inputEl) this.inputEl.disabled = disabled;
-    if (this.sendBtn) this.sendBtn.disabled = disabled;
+    if (this.sendBtn) {
+      this.sendBtn.disabled = disabled;
+      this.sendBtn.style.display = disabled ? 'none' : '';
+    }
+    if (this.cancelBtn) {
+      this.cancelBtn.style.display = disabled ? 'inline-flex' : 'none';
+    }
     this.wrapperEl?.classList.toggle('streaming', disabled);
+  }
+
+  public setPttActive(active: boolean): void {
+    this.pttBtn?.classList.toggle('listening', active);
+    if (this.pttBtn) {
+      this.pttBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) {
+        if (!this.pttBtn.querySelector('.ptt-waveform')) {
+          this.pttBtn.dataset.micSvg = this.pttBtn.innerHTML;
+          this.pttBtn.innerHTML = `<span class="ptt-waveform" aria-hidden="true">${'<span class="ptt-wave-bar"></span>'.repeat(5)}</span>`;
+        }
+      } else if (this.pttBtn.dataset.micSvg) {
+        this.pttBtn.innerHTML = this.pttBtn.dataset.micSvg;
+        delete this.pttBtn.dataset.micSvg;
+      }
+    }
+  }
+
+  /**
+   * Drives the 5-bar waveform inside #pttBtn using Clicky's [0.4, 0.7, 1.0, 0.7, 0.4] profile.
+   */
+  public setPttAudioLevel(level: number): void {
+    if (!this.pttBtn) return;
+    const bars = this.pttBtn.querySelectorAll<HTMLElement>('.ptt-wave-bar');
+    if (bars.length !== 5) return;
+    const profile = [0.4, 0.7, 1.0, 0.7, 0.4];
+    const eased = Math.pow(Math.min(1, Math.max(0, level)), 0.76);
+    bars.forEach((bar, idx) => {
+      const h = Math.round(4 + eased * 12 * profile[idx]);
+      bar.style.height = `${h}px`;
+    });
   }
 
   public show(): void {
