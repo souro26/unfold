@@ -11,6 +11,7 @@ import { PointerOverlay } from '../components/PointerOverlay';
 export interface BlackboardViewCallbacks {
   onBack?: () => void;
   onToggleAgent?: () => void;
+  onSelectTopic?: (topic: string) => void;
 }
 
 export class BlackboardView {
@@ -108,6 +109,7 @@ export class BlackboardView {
   private playTimer: ReturnType<typeof setTimeout> | null = null;
   private skiaRenderer: SkiaRenderer;
   private pointerOverlay: PointerOverlay = new PointerOverlay();
+  private emptyStateEl: HTMLElement | null = null;
 
   // Stylus pen drawing & pressure calibration state
   private stylusService: StylusService = new StylusService();
@@ -134,6 +136,7 @@ export class BlackboardView {
     this.callbacks = callbacks;
     this.overlayEl = document.getElementById('vizOverlay') as HTMLElement;
     this.canvasEl = document.getElementById('vizCanvas') as HTMLCanvasElement;
+    this.emptyStateEl = document.getElementById('vizEmptyState');
     this.backBtn = document.getElementById('vizBackBtn') as HTMLButtonElement | null;
     this.agentToggleBtn = document.getElementById('vizAgentToggleBtn') as HTMLButtonElement | null;
     this.closeBtn = document.getElementById('vizClose') as HTMLButtonElement;
@@ -240,6 +243,12 @@ export class BlackboardView {
 
   private bindEvents(): void {
     this.renderModeBtn?.addEventListener('click', () => this.toggleRenderEngine());
+    this.emptyStateEl?.querySelectorAll<HTMLButtonElement>('.viz-topic-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const topic = chip.dataset.topic;
+        if (topic) this.callbacks?.onSelectTopic?.(topic);
+      });
+    });
     this.backBtn?.addEventListener('click', () => {
       this.close();
       if (this.callbacks?.onBack) {
@@ -579,7 +588,8 @@ export class BlackboardView {
       }
     });
 
-    this.videoStreamBar?.classList.remove('hidden');
+    this.emptyStateEl?.classList.toggle('hidden', steps.length > 0);
+    this.videoStreamBar?.classList.toggle('hidden', steps.length === 0);
 
     // 6. Automatically begin video playback with speech narration
     if (steps.length > 0) {
@@ -634,7 +644,7 @@ export class BlackboardView {
     }
   }
 
-  private resizeCanvas(): void {
+  public resizeCanvas(): void {
     if (!this.canvasEl) return;
     const rect = this.canvasEl.parentElement?.getBoundingClientRect();
     const w = Math.max(320, Math.floor(rect?.width || window.innerWidth));

@@ -120,7 +120,13 @@ export class App {
         this.agentPanel.close();
         this.homeView.show();
       },
-      onToggleAgent: () => this.toggleAgentPanel(),
+      onToggleAgent: () => {
+        this.toggleAgentPanel();
+        setTimeout(() => this.blackboardView.resizeCanvas(), 260);
+      },
+      onSelectTopic: (topic) => {
+        void this.handleSendMessage(topic);
+      },
     });
 
     this.init();

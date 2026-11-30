@@ -39,6 +39,7 @@ export class AgentPanelComponent {
     this.openState = true;
     this.panelEl.classList.add('open');
     this.panelEl.removeAttribute('aria-hidden');
+    document.body.classList.add('agent-panel-open');
   }
 
   public close(): void {
@@ -49,6 +50,7 @@ export class AgentPanelComponent {
     this.openState = false;
     this.panelEl.classList.remove('open');
     this.panelEl.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('agent-panel-open');
   }
 
   public toggle(): boolean {

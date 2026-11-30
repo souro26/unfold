@@ -317,6 +317,22 @@
     <div class="viz-body">
       <div class="viz-canvas-container">
         <canvas id="vizCanvas"></canvas>
+        <div class="viz-empty-state" id="vizEmptyState">
+          <div class="viz-empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="26" height="26">
+              <path d="M12 19l7-7 3 3-7 7-3-3z" />
+              <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
+            </svg>
+          </div>
+          <h3>Interactive Visual Blackboard</h3>
+          <p>Ask a question in the Unfold Agent panel (type or hold the mic to talk), or pick a starter concept below:</p>
+          <div class="viz-starter-chips">
+            <button type="button" class="viz-topic-chip" data-topic="Explain a tangent line to a circle">Tangent line to a circle</button>
+            <button type="button" class="viz-topic-chip" data-topic="How does binary search work?">How binary search works</button>
+            <button type="button" class="viz-topic-chip" data-topic="Explain client-server HTTP request lifecycle">Client-server HTTP flow</button>
+            <button type="button" class="viz-topic-chip" data-topic="What is a mathematical function?">Mathematical functions</button>
+          </div>
+        </div>
       </div>
 
       <!-- Blueprint & Reasoning Inspector Drawer -->

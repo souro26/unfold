@@ -2,7 +2,10 @@
 .visualization-overlay {
   display: none;
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   width: 100vw;
   height: 100vh;
   background: rgba(14, 14, 18, 0.95);
@@ -10,6 +13,19 @@
   -webkit-backdrop-filter: blur(20px);
   z-index: 200;
   flex-direction: column;
+  transition: width 0.25s ease, right 0.25s ease;
+}
+
+body.agent-panel-open .visualization-overlay {
+  right: 400px;
+  width: calc(100vw - 400px);
+}
+
+@media (max-width: 960px) {
+  body.agent-panel-open .visualization-overlay {
+    right: 0;
+    width: 100vw;
+  }
 }
 
 .visualization-overlay.visible {
@@ -20,7 +36,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 24px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px;
   background: rgba(22, 22, 28, 0.85);
   border-bottom: 1px solid var(--border-color);
 }
@@ -85,7 +103,8 @@
 .viz-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .viz-btn {
@@ -660,3 +679,74 @@
   max-height: 480px;
 }
 
+
+/* Blackboard Empty State & Starter Topic Chips */
+.viz-empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+  z-index: 5;
+}
+
+.viz-empty-state.hidden {
+  display: none;
+}
+
+.viz-empty-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(0, 212, 170, 0.12);
+  border: 1px solid rgba(0, 212, 170, 0.3);
+  color: #00d4aa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.viz-empty-state h3 {
+  font-size: 20px;
+  font-weight: 600;
+  color: #f8fafc;
+  margin-bottom: 8px;
+}
+
+.viz-empty-state p {
+  font-size: 14px;
+  color: #94a3b8;
+  max-width: 440px;
+  line-height: 1.5;
+  margin-bottom: 22px;
+}
+
+.viz-starter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.viz-topic-chip {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  border-radius: 999px;
+  padding: 8px 15px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.viz-topic-chip:hover {
+  background: rgba(0, 212, 170, 0.16);
+  border-color: rgba(0, 212, 170, 0.45);
+  color: #fff;
+  transform: translateY(-1px);
+}
