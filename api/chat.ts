@@ -2,8 +2,9 @@
  * Unfold Streaming Chat API Proxy (Vercel Edge Function)
  *
  * Adapted from Clicky's worker/src/index.ts (MIT License, Copyright (c) 2026 Farza).
- * Extended with HMAC-SHA256 session authentication, sliding-window rate limiting,
- * per-session daily quotas, payload validation, cost caps, timeouts, and cancellation.
+ * Supports free-tier providers (Google Gemini, Groq, NVIDIA NIM) as well as Anthropic,
+ * normalizing all upstream SSE streams into a unified text_delta event stream.
+ * Protected with HMAC-SHA256 session auth, rate limits, quotas, payload & cost caps.
  */
 
 import {
@@ -26,13 +27,15 @@ const MAX_SYSTEM_CHARS = 32_000;
 const MAX_TOKENS_CAP = 2048;
 const PROVIDER_TIMEOUT_MS = 45_000;
 
-const ALLOWED_MODELS = new Set([
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+const ALLOWED_ANTHROPIC_MODELS = new Set([
   'claude-sonnet-4-6',
   'claude-opus-4-6',
   'claude-haiku-4-5-20251001',
 ]);
 
-const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+type ProviderKind = 'gemini' | 'groq' | 'nvidia' | 'anthropic';
 
 const defaultChatLimiter = new SlidingWindowRateLimiter({
   windowMs: 60_000,
@@ -44,6 +47,55 @@ export interface ChatProxyDependencies {
   fetchImpl?: typeof fetch;
   limiter?: SlidingWindowRateLimiter;
   env?: Record<string, string | undefined>;
+}
+
+interface NormalizedMessage {
+  role: 'user' | 'assistant';
+  content:
+    | string
+    | Array<
+        | { type: 'text'; text: string }
+        | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+      >;
+}
+
+interface ValidatedChatInput {
+  model?: string;
+  system?: string;
+  messages: NormalizedMessage[];
+  max_tokens: number;
+  temperature: number;
+}
+
+function resolveProvider(
+  env: Record<string, string | undefined>
+): { provider: ProviderKind; apiKey: string } | null {
+  const explicit = env.LLM_PROVIDER?.trim().toLowerCase() as ProviderKind | undefined;
+  if (explicit === 'gemini' && env.GEMINI_API_KEY?.trim()) {
+    return { provider: 'gemini', apiKey: env.GEMINI_API_KEY.trim() };
+  }
+  if (explicit === 'groq' && env.GROQ_API_KEY?.trim()) {
+    return { provider: 'groq', apiKey: env.GROQ_API_KEY.trim() };
+  }
+  if (explicit === 'nvidia' && env.NVIDIA_API_KEY?.trim()) {
+    return { provider: 'nvidia', apiKey: env.NVIDIA_API_KEY.trim() };
+  }
+  if (explicit === 'anthropic' && env.ANTHROPIC_API_KEY?.trim()) {
+    return { provider: 'anthropic', apiKey: env.ANTHROPIC_API_KEY.trim() };
+  }
+
+  // Auto-detect: prefer free-tier providers first
+  if (env.GEMINI_API_KEY?.trim()) return { provider: 'gemini', apiKey: env.GEMINI_API_KEY.trim() };
+  if (env.GROQ_API_KEY?.trim()) return { provider: 'groq', apiKey: env.GROQ_API_KEY.trim() };
+  if (env.NVIDIA_API_KEY?.trim()) return { provider: 'nvidia', apiKey: env.NVIDIA_API_KEY.trim() };
+  if (env.ANTHROPIC_API_KEY?.trim()) return { provider: 'anthropic', apiKey: env.ANTHROPIC_API_KEY.trim() };
+  return null;
+}
+
+function hasImageContent(messages: NormalizedMessage[]): boolean {
+  return messages.some(
+    (m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'image')
+  );
 }
 
 export async function handleChatRequest(
@@ -58,9 +110,7 @@ export async function handleChatRequest(
   const corsHeaders = buildCorsHeaders(originCheck.origin);
 
   if (request.method === 'OPTIONS') {
-    if (!originCheck.allowed) {
-      return new Response(null, { status: 403 });
-    }
+    if (!originCheck.allowed) return new Response(null, { status: 403 });
     return new Response(null, { status: 204, headers: corsHeaders });
   }
 
@@ -72,7 +122,6 @@ export async function handleChatRequest(
     return jsonError(405, 'method_not_allowed', 'Method not allowed.', corsHeaders);
   }
 
-  // 1. Authenticate via HMAC-signed session token
   const authHeader = request.headers.get('authorization') || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!token) {
@@ -92,7 +141,6 @@ export async function handleChatRequest(
     return jsonError(401, 'unauthorized', `Invalid session token (${verification.reason}).`, corsHeaders);
   }
 
-  // 2. Enforce per-session + per-IP rate limit and daily quota
   const rlSession = limiter.check(`chat:sid:${verification.payload.sid}`);
   if (!rlSession.allowed) {
     return jsonError(
@@ -101,14 +149,10 @@ export async function handleChatRequest(
       rlSession.reason === 'daily_quota'
         ? 'Daily usage quota reached for this session.'
         : 'Rate limit exceeded. Please slow down.',
-      {
-        ...corsHeaders,
-        'Retry-After': String(rlSession.retryAfterSeconds),
-      }
+      { ...corsHeaders, 'Retry-After': String(rlSession.retryAfterSeconds) }
     );
   }
 
-  // 3. Enforce payload size limit before parsing
   const declaredLen = Number(request.headers.get('content-length') || '0');
   if (Number.isFinite(declaredLen) && declaredLen > MAX_BODY_BYTES) {
     return jsonError(413, 'payload_too_large', 'Request payload exceeds 4 MB limit.', corsHeaders);
@@ -132,36 +176,32 @@ export async function handleChatRequest(
     return jsonError(400, 'invalid_json', 'Malformed JSON request body.', corsHeaders);
   }
 
-  // 4. Validate & sanitize request payload + apply cost controls
-  const validated = validateAndNormalizeChatBody(parsedBody);
+  const validated = validateChatBody(parsedBody);
   if (!validated.ok) {
     return jsonError(400, 'invalid_request', validated.error, corsHeaders);
   }
 
-  const apiKey = env.ANTHROPIC_API_KEY?.trim();
-  if (!apiKey) {
-    return jsonError(500, 'provider_unconfigured', 'AI provider key is not configured on server.', corsHeaders);
+  const resolved = resolveProvider(env);
+  if (!resolved) {
+    return jsonError(
+      500,
+      'provider_unconfigured',
+      'No AI provider key configured on server (set GEMINI_API_KEY, GROQ_API_KEY, NVIDIA_API_KEY, or ANTHROPIC_API_KEY).',
+      corsHeaders
+    );
   }
 
-  // 5. Propagate client cancellation + enforce provider timeout
   const timeoutSignal = AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
   const combinedSignal =
     typeof AbortSignal.any === 'function' && request.signal
       ? AbortSignal.any([request.signal, timeoutSignal])
       : request.signal || timeoutSignal;
 
+  const { url, init } = buildUpstreamRequest(resolved.provider, resolved.apiKey, validated.input, env);
+
   let upstreamResponse: Response;
   try {
-    upstreamResponse = await fetchImpl('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(validated.payload),
-      signal: combinedSignal,
-    });
+    upstreamResponse = await fetchImpl(url, { ...init, signal: combinedSignal });
   } catch (err: any) {
     if (request.signal?.aborted) {
       return jsonError(499, 'client_cancelled', 'Request cancelled by client.', corsHeaders);
@@ -177,7 +217,6 @@ export async function handleChatRequest(
 
   if (!upstreamResponse.ok) {
     const status = upstreamResponse.status;
-    // Consume body without leaking raw upstream secrets or internal headers
     await upstreamResponse.text().catch(() => '');
     const safeStatus = status >= 400 && status < 600 ? status : 502;
     const message =
@@ -194,10 +233,15 @@ export async function handleChatRequest(
     return jsonError(502, 'empty_upstream_stream', 'AI provider returned an empty response stream.', corsHeaders);
   }
 
-  return new Response(upstreamResponse.body, {
+  const normalizedStream =
+    resolved.provider === 'anthropic'
+      ? upstreamResponse.body
+      : normalizeSSEStream(upstreamResponse.body, resolved.provider);
+
+  return new Response(normalizedStream, {
     status: 200,
     headers: {
-      'Content-Type': upstreamResponse.headers.get('content-type') || 'text/event-stream; charset=utf-8',
+      'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       'X-RateLimit-Remaining': String(rlSession.remaining),
       ...corsHeaders,
@@ -205,9 +249,216 @@ export async function handleChatRequest(
   });
 }
 
-function validateAndNormalizeChatBody(
+function buildUpstreamRequest(
+  provider: ProviderKind,
+  apiKey: string,
+  input: ValidatedChatInput,
+  env: Record<string, string | undefined>
+): { url: string; init: RequestInit } {
+  const withImage = hasImageContent(input.messages);
+
+  if (provider === 'gemini') {
+    const model = env.GEMINI_MODEL?.trim() || 'gemini-2.0-flash';
+    const contents = input.messages.map((m) => {
+      const role = m.role === 'assistant' ? 'model' : 'user';
+      const parts =
+        typeof m.content === 'string'
+          ? [{ text: m.content }]
+          : m.content.map((b) =>
+              b.type === 'text'
+                ? { text: b.text }
+                : { inlineData: { mimeType: b.source.media_type, data: b.source.data } }
+            );
+      return { role, parts };
+    });
+
+    const body: Record<string, unknown> = {
+      contents,
+      generationConfig: {
+        temperature: input.temperature,
+        maxOutputTokens: input.max_tokens,
+      },
+    };
+    if (input.system) {
+      body.systemInstruction = { parts: [{ text: input.system }] };
+    }
+
+    return {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`,
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    };
+  }
+
+  if (provider === 'groq' || provider === 'nvidia') {
+    const isGroq = provider === 'groq';
+    const endpoint = isGroq
+      ? 'https://api.groq.com/openai/v1/chat/completions'
+      : 'https://integrate.api.nvidia.com/v1/chat/completions';
+    const defaultModel = isGroq
+      ? withImage
+        ? 'llama-3.2-11b-vision-preview'
+        : 'llama-3.3-70b-versatile'
+      : withImage
+        ? 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+        : 'nvidia/nemotron-3.5-bolt-e4b';
+    const model = (isGroq ? env.GROQ_MODEL : env.NVIDIA_MODEL)?.trim() || defaultModel;
+
+    const openaiMessages: Array<{ role: string; content: unknown }> = [];
+    if (input.system) {
+      openaiMessages.push({ role: 'system', content: input.system });
+    }
+    for (const m of input.messages) {
+      if (typeof m.content === 'string') {
+        openaiMessages.push({ role: m.role, content: m.content });
+      } else {
+        openaiMessages.push({
+          role: m.role,
+          content: m.content.map((b) =>
+            b.type === 'text'
+              ? { type: 'text', text: b.text }
+              : {
+                  type: 'image_url',
+                  image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` },
+                }
+          ),
+        });
+      }
+    }
+
+    return {
+      url: endpoint,
+      init: {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: openaiMessages,
+          max_tokens: input.max_tokens,
+          temperature: input.temperature,
+          stream: true,
+        }),
+      },
+    };
+  }
+
+  // Anthropic
+  const requestedModel = input.model?.trim() || 'claude-sonnet-4-6';
+  const model = ALLOWED_ANTHROPIC_MODELS.has(requestedModel) ? requestedModel : 'claude-sonnet-4-6';
+  const payload: Record<string, unknown> = {
+    model,
+    max_tokens: input.max_tokens,
+    temperature: input.temperature,
+    stream: true,
+    messages: input.messages,
+  };
+  if (input.system) payload.system = input.system;
+
+  return {
+    url: 'https://api.anthropic.com/v1/messages',
+    init: {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  };
+}
+
+/**
+ * Normalizes Gemini and OpenAI-compatible (Groq/NVIDIA) SSE streams into
+ * Clicky/Anthropic `content_block_delta` (`text_delta`) SSE events.
+ */
+function normalizeSSEStream(
+  upstreamBody: ReadableStream<Uint8Array>,
+  provider: 'gemini' | 'groq' | 'nvidia'
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  const emitDelta = (controller: ReadableStreamDefaultController<Uint8Array>, text: string) => {
+    if (!text) return;
+    const event = JSON.stringify({
+      type: 'content_block_delta',
+      delta: { type: 'text_delta', text },
+    });
+    controller.enqueue(encoder.encode(`data: ${event}\n\n`));
+  };
+
+  const processLine = (line: string, controller: ReadableStreamDefaultController<Uint8Array>): boolean => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return false;
+    const jsonStr = trimmed.slice(5).trimStart();
+    if (!jsonStr) return false;
+    if (jsonStr === '[DONE]') {
+      controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      return true;
+    }
+
+    try {
+      const parsed = JSON.parse(jsonStr);
+      if (provider === 'gemini') {
+        const parts = parsed?.candidates?.[0]?.content?.parts;
+        if (Array.isArray(parts)) {
+          for (const p of parts) {
+            if (typeof p?.text === 'string') emitDelta(controller, p.text);
+          }
+        }
+      } else {
+        const text = parsed?.choices?.[0]?.delta?.content;
+        if (typeof text === 'string') emitDelta(controller, text);
+      }
+    } catch {
+      // Ignore malformed/keepalive chunks safely
+    }
+    return false;
+  };
+
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const reader = upstreamBody.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split(/\r?\n/);
+          buffer = lines.pop() ?? '';
+          for (const line of lines) {
+            if (processLine(line, controller)) {
+              controller.close();
+              return;
+            }
+          }
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          processLine(buffer, controller);
+        }
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      } catch (err) {
+        controller.error(err);
+      } finally {
+        reader.releaseLock();
+      }
+    },
+  });
+}
+
+function validateChatBody(
   body: any
-): { ok: true; payload: Record<string, unknown> } | { ok: false; error: string } {
+): { ok: true; input: ValidatedChatInput } | { ok: false; error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { ok: false, error: 'Request body must be a JSON object.' };
   }
@@ -219,7 +470,7 @@ function validateAndNormalizeChatBody(
     return { ok: false, error: `messages exceeds maximum of ${MAX_MESSAGES} turns.` };
   }
 
-  const sanitizedMessages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [];
+  const sanitizedMessages: NormalizedMessage[] = [];
   for (const msg of body.messages) {
     if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) {
       return { ok: false, error: 'Each message must have role "user" or "assistant".' };
@@ -230,7 +481,10 @@ function validateAndNormalizeChatBody(
       }
       sanitizedMessages.push({ role: msg.role, content: msg.content });
     } else if (Array.isArray(msg.content)) {
-      const blocks: unknown[] = [];
+      const blocks: Array<
+        | { type: 'text'; text: string }
+        | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } }
+      > = [];
       for (const block of msg.content) {
         if (block?.type === 'text' && typeof block.text === 'string') {
           blocks.push({ type: 'text', text: block.text });
@@ -262,34 +516,35 @@ function validateAndNormalizeChatBody(
     }
   }
 
-  const requestedModel = typeof body.model === 'string' ? body.model.trim() : 'claude-sonnet-4-6';
-  const model = ALLOWED_MODELS.has(requestedModel) ? requestedModel : 'claude-sonnet-4-6';
-
   const requestedMaxTokens = Number(body.max_tokens);
   const max_tokens =
     Number.isFinite(requestedMaxTokens) && requestedMaxTokens > 0
       ? Math.min(Math.floor(requestedMaxTokens), MAX_TOKENS_CAP)
       : MAX_TOKENS_CAP;
 
-  const payload: Record<string, unknown> = {
-    model,
-    max_tokens,
-    stream: true,
-    messages: sanitizedMessages,
-  };
+  const temperature =
+    typeof body.temperature === 'number' && Number.isFinite(body.temperature)
+      ? Math.min(1, Math.max(0, body.temperature))
+      : 0.7;
 
+  let system: string | undefined;
   if (typeof body.system === 'string' && body.system.trim()) {
     if (body.system.length > MAX_SYSTEM_CHARS) {
       return { ok: false, error: `system prompt exceeds ${MAX_SYSTEM_CHARS} characters.` };
     }
-    payload.system = body.system;
+    system = body.system;
   }
 
-  if (typeof body.temperature === 'number' && Number.isFinite(body.temperature)) {
-    payload.temperature = Math.min(1, Math.max(0, body.temperature));
-  }
-
-  return { ok: true, payload };
+  return {
+    ok: true,
+    input: {
+      model: typeof body.model === 'string' ? body.model : undefined,
+      system,
+      messages: sanitizedMessages,
+      max_tokens,
+      temperature,
+    },
+  };
 }
 
 function jsonError(

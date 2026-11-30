@@ -230,4 +230,81 @@ describe('API Proxy Security & Abuse Prevention', () => {
     const cancelRes = await handleChatRequest(cancelReq, { env: TEST_ENV, limiter: chatLimiter, fetchImpl: cancelFetch as any });
     expect(cancelRes.status).toBe(499);
   });
+
+  it('normalizes free-tier Gemini and Groq SSE streams into text_delta events', async () => {
+    const geminiEnv = {
+      NODE_ENV: 'test',
+      GEMINI_API_KEY: 'AIza-test-free-key',
+      UNFOLD_SESSION_SECRET: TEST_ENV.UNFOLD_SESSION_SECRET,
+      ALLOWED_ORIGINS: TEST_ENV.ALLOWED_ORIGINS,
+    };
+    const token = await mintToken(geminiEnv);
+
+    const geminiStream = new ReadableStream({
+      start(c) {
+        c.enqueue(
+          new TextEncoder().encode(
+            'data: {"candidates":[{"content":{"parts":[{"text":"Hello from Gemini!"}]}}]}\n\n'
+          )
+        );
+        c.close();
+      },
+    });
+    const geminiFetch = async (url: string) => {
+      expect(url).toContain('generativelanguage.googleapis.com');
+      expect(url).toContain('alt=sse');
+      return new Response(geminiStream, { status: 200 });
+    };
+
+    const gReq = new Request('https://unfold-sand.vercel.app/api/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'x-forwarded-for': '10.0.0.1',
+      },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }),
+    });
+    const gRes = await handleChatRequest(gReq, { env: geminiEnv, limiter: chatLimiter, fetchImpl: geminiFetch as any });
+    expect(gRes.status).toBe(200);
+    const gBody = await gRes.text();
+    expect(gBody).toContain('"type":"content_block_delta"');
+    expect(gBody).toContain('Hello from Gemini!');
+
+    const groqEnv = {
+      NODE_ENV: 'test',
+      GROQ_API_KEY: 'gsk-test-free-key',
+      UNFOLD_SESSION_SECRET: TEST_ENV.UNFOLD_SESSION_SECRET,
+      ALLOWED_ORIGINS: TEST_ENV.ALLOWED_ORIGINS,
+    };
+    const groqStream = new ReadableStream({
+      start(c) {
+        c.enqueue(
+          new TextEncoder().encode(
+            'data: {"choices":[{"delta":{"content":"Hello from Groq!"}}]}\n\ndata: [DONE]\n\n'
+          )
+        );
+        c.close();
+      },
+    });
+    const groqFetch = async (url: string) => {
+      expect(url).toContain('api.groq.com');
+      return new Response(groqStream, { status: 200 });
+    };
+
+    const qReq = new Request('https://unfold-sand.vercel.app/api/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'x-forwarded-for': '10.0.0.1',
+      },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }),
+    });
+    const qRes = await handleChatRequest(qReq, { env: groqEnv, limiter: chatLimiter, fetchImpl: groqFetch as any });
+    expect(qRes.status).toBe(200);
+    const qBody = await qRes.text();
+    expect(qBody).toContain('"type":"content_block_delta"');
+    expect(qBody).toContain('Hello from Groq!');
+  });
 });
