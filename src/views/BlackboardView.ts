@@ -1212,7 +1212,7 @@ export class BlackboardView {
     }
     this.renderCurrentStep();
     if (this.isVideoPlaying) {
-      this.syncSpeechToCurrentScene();
+      this.syncSpeechToCurrentScene(true);
     } else {
       SpeechService.stop();
       this.updateSubtitles();
@@ -1397,7 +1397,30 @@ export class BlackboardView {
     }
   }
 
-  private syncSpeechToCurrentScene(): void {
+  public getSpeakableSliceForCurrentTime(): string {
+    const step = this.currentSteps[this.currentStepIndex];
+    if (!step) return '';
+
+    const range = this.sceneTimeRanges[this.currentStepIndex];
+    const progress =
+      range && range.duration > 0
+        ? Math.max(0, Math.min(0.99, (this.videoCurrentTime - range.start) / range.duration))
+        : 0;
+
+    if (progress <= 0.08) {
+      return `${step.title}. ${step.explanation}`.trim();
+    }
+
+    const chunks = SpeechService.splitIntoNaturalChunks(step.explanation);
+    if (chunks.length <= 1) {
+      return step.explanation;
+    }
+
+    const startIdx = Math.min(chunks.length - 1, Math.floor(progress * chunks.length));
+    return chunks.slice(startIdx).join(' ');
+  }
+
+  private syncSpeechToCurrentScene(useCurrentOffset: boolean = false): void {
     const step = this.currentSteps[this.currentStepIndex];
     if (!step) return;
 
@@ -1409,12 +1432,15 @@ export class BlackboardView {
     }
 
     const isSpeechAvailable = !this.isMuted && SpeechService.isSupported();
+    const currentRange = this.sceneTimeRanges[this.currentStepIndex];
+    const remainingSec = currentRange
+      ? Math.max(1.2, currentRange.end - this.videoCurrentTime)
+      : 3.5;
 
     if (!isSpeechAvailable) {
       SpeechService.stop();
-      // When muted or speech is unsupported, advance automatically using the calculated duration
-      const currentRange = this.sceneTimeRanges[this.currentStepIndex];
-      const durationMs = ((currentRange?.duration || 3.5) * 1000) / this.playbackSpeed;
+      // When muted or speech is unsupported, advance automatically using the remaining duration
+      const durationMs = (remainingSec * 1000) / this.playbackSpeed;
 
       this.playTimer = setTimeout(() => {
         if (!this.isVideoPlaying) return;
@@ -1427,8 +1453,10 @@ export class BlackboardView {
       return;
     }
 
-    // When NOT muted: Speech is the single master driver of scene transitions!
-    const textToSpeak = `${step.title}. ${step.explanation}`;
+    // Start from the sentence matching the current video timestamp so skipping never repeats the intro
+    const textToSpeak = useCurrentOffset
+      ? this.getSpeakableSliceForCurrentTime()
+      : `${step.title}. ${step.explanation}`;
     SpeechService.speak(textToSpeak, {
       rate: this.playbackSpeed,
       onStart: () => {

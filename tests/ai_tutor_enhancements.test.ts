@@ -12,6 +12,7 @@ import { SessionMemory } from '../src/services/SessionMemory';
 import { CallManager, isEndCallCommand } from '../src/services/CallManager';
 import { MotionVectorRenderer, safeEvalMathExpr } from '../src/renderer-motion';
 import { ScreenTeachView } from '../src/views/ScreenTeachView';
+import { BlackboardView } from '../src/views/BlackboardView';
 import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -269,5 +270,55 @@ describe('AI-Tutor adaptations', () => {
     expect(mainTs).toContain('extractLatestVideoSteps');
     expect(mainTs).toContain('recoverPartialSteps');
     expect(mainTs).toContain('assistantMsg.blackboard_steps = result.plan.steps');
+  });
+
+  it('seeks narration to later sentences when scrubbing to different parts of a video', async () => {
+    const dom = new JSDOM(`<!DOCTYPE html><body>
+      <div id="vizOverlay"><canvas id="vizCanvas"></canvas>
+        <div id="videoStreamBar"><div id="videoSubtitles"><span id="videoSubtitlesText"></span></div>
+          <span id="videoCurrentTime"></span><span id="videoTotalTime"></span>
+          <input id="videoScrubber" type="range" /><div id="videoProgressFill"></div>
+          <button id="videoPlayPauseBtn"><span id="videoPlayLabel"></span><svg id="videoPlayIcon"></svg></button>
+          <button id="videoSpeedBtn"></button><button id="videoMuteBtn"></button>
+          <input id="videoVolumeSlider" type="range" value="100" />
+        </div>
+        <div id="vizTitle"></div><div id="vizDescription"></div>
+      </div>
+    </body>`);
+
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    globalThis.document = dom.window.document;
+    globalThis.window = dom.window as any;
+
+    try {
+      const bb = new BlackboardView();
+      await bb.open([
+        {
+          step: 1,
+          title: 'Core Concepts in Action',
+          explanation:
+            'First we draw the circle. Second we mark point P. Third we rotate the tangent line.',
+        },
+      ]);
+
+      const total = bb.getVideoTotalDuration();
+      bb.seekToTime(0);
+      expect(bb.getSpeakableSliceForCurrentTime()).toContain('Core Concepts in Action');
+
+      bb.seekToTime(total * 0.5);
+      const midSlice = bb.getSpeakableSliceForCurrentTime();
+      expect(midSlice).not.toContain('Core Concepts in Action');
+      expect(midSlice).toContain('Second we mark point P');
+
+      bb.seekToTime(total * 0.85);
+      const endSlice = bb.getSpeakableSliceForCurrentTime();
+      expect(endSlice).not.toContain('Core Concepts in Action');
+      expect(endSlice).toContain('Third we rotate the tangent line');
+      bb.close();
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.window = prevWin;
+    }
   });
 });
