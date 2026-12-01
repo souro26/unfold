@@ -217,7 +217,9 @@
     <div class="composer" id="composerContainer" style="display: none;">
       <div class="composer-inner">
         <div class="composer-wrapper" id="composerWrapper">
+          <div class="composer-attachments hidden" id="composerAttachments"></div>
           <textarea id="composerInput" placeholder="Message Unfold…" autocomplete="off" spellcheck="false" rows="1"></textarea>
+          <input type="file" id="fileAttachInput" multiple accept=".pdf,.docx,.txt,.md,.csv,.json,.ts,.tsx,.js,.jsx,.py,.rs,.c,.cpp,.java,.html,.css,.tex,.yaml,.yml,.sql,.png,.jpg,.jpeg,.webp,.gif,image/*,application/pdf,text/*" hidden />
           <div class="composer-actions">
             <button class="composer-btn" id="attachBtn" aria-label="Attach" title="Attach">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

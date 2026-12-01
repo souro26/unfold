@@ -12,5 +12,6 @@ export * from './LearnerContextStore';
 export * from './ScreenChangeDetector';
 export * from './SessionMemory';
 export * from './CallManager';
+export * from './DocumentRAGService';
 export * from './prompts';
 

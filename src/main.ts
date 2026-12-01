@@ -27,6 +27,7 @@ import { CallManager } from './services/CallManager';
 import { SessionMemory } from './services/SessionMemory';
 import { UNFOLD_CALL_SYSTEM_PROMPT, buildScreenTeachInstruction } from './services/prompts';
 import { ChangeLevel } from './services/ScreenChangeDetector';
+import { DocumentRAGService, ExtractedAttachment } from './services/DocumentRAGService';
 import { escapeHtml } from './utils/helpers';
 import {
   extractSpeakableSentences,
@@ -80,7 +81,7 @@ export class App {
     });
 
     this.composer = new ComposerComponent({
-      onSendMessage: (text) => this.handleSendMessage(text),
+      onSendMessage: (text, attachments) => this.handleSendMessage(text, { attachments }),
       onExitOverlay: () => this.exitScreenOverlay(),
       onCancelRequest: () => {
         this.companion.cancel();
@@ -418,10 +419,14 @@ export class App {
     }
   }
 
-  public async handleSendMessage(text: string, options?: { speakResponse?: boolean }): Promise<void> {
+  public async handleSendMessage(
+    text: string,
+    options?: { speakResponse?: boolean; attachments?: ExtractedAttachment[] }
+  ): Promise<void> {
     const trimmed = text ? text.trim() : '';
-    if (!trimmed) return;
-    text = trimmed;
+    const attachments = options?.attachments || [];
+    if (!trimmed && attachments.length === 0) return;
+    text = trimmed || `Analyze and explain the attached file(s).`;
 
     if (!this.activeConversationId) {
       this.startNewChat();
@@ -437,27 +442,49 @@ export class App {
     this.screenTeachView.clearPointer();
     this.blackboardView.clearPointer();
 
-    let screenImageBase64: string | undefined = undefined;
-    let screenImageDimensions: { width: number; height: number } | undefined = undefined;
+    const rag = DocumentRAGService.getInstance();
+    let attachedImageBase64: string | undefined;
+    let attachedImageDimensions: { width: number; height: number } | undefined;
+    const attachmentLabels: string[] = [];
+
+    for (const att of attachments) {
+      attachmentLabels.push(`${att.kind === 'image' ? '🖼️' : '📄'} ${att.name}`);
+      if (att.kind === 'image' && att.imageBase64 && !attachedImageBase64) {
+        attachedImageBase64 = att.imageBase64;
+        attachedImageDimensions = att.imageDimensions;
+      } else if (att.kind === 'document') {
+        rag.indexDocument(this.activeConversationId!, att);
+      }
+    }
+
+    let screenImageBase64: string | undefined = attachedImageBase64;
+    let screenImageDimensions: { width: number; height: number } | undefined = attachedImageDimensions;
     if (this.screenTeachView.isActive()) {
       try {
         if (typeof this.screenTeachView.captureCurrentFrameWithMetadata === 'function') {
           const captured = await this.screenTeachView.captureCurrentFrameWithMetadata();
-          screenImageBase64 = captured?.base64;
+          screenImageBase64 = captured?.base64 ?? screenImageBase64;
           if (captured) {
             screenImageDimensions = { width: captured.width, height: captured.height };
           }
         } else {
-          screenImageBase64 = await this.screenTeachView.captureCurrentFrame();
+          screenImageBase64 = (await this.screenTeachView.captureCurrentFrame()) ?? screenImageBase64;
         }
       } catch (err) {
         console.warn('Screen capture failed:', err);
       }
     }
 
+    const ragContext = rag.buildRagContext(this.activeConversationId!, text);
+    const agentInputPrompt = ragContext
+      ? `${text}\n\n[ATTACHED DOCUMENT CONTEXT — USE THIS TO ANSWER ACCURATELY]\n${ragContext}`
+      : text;
+    const displayContent =
+      attachmentLabels.length > 0 ? `${attachmentLabels.join('  ')}\n\n${text}` : text;
+
     const userMsg: Message = {
       role: 'user',
-      content: text,
+      content: displayContent,
       timestamp: Date.now(),
       image_base64: screenImageBase64,
     };
@@ -496,7 +523,7 @@ export class App {
       const outcome = await this.companion.runRequest(async (ctx) => {
         const orchestrator = AgentOrchestrator.getInstance();
         return await orchestrator.executePipeline(
-          text,
+          agentInputPrompt,
           this.activeConversationId!,
           screenImageBase64,
           undefined,

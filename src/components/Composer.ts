@@ -1,5 +1,7 @@
+import { DocumentRAGService, ExtractedAttachment } from '../services/DocumentRAGService';
+
 export interface ComposerCallbacks {
-  onSendMessage: (text: string) => void;
+  onSendMessage: (text: string, attachments?: ExtractedAttachment[]) => void;
   onExitOverlay?: () => void;
   onCancelRequest?: () => void;
   onPttStart?: () => void;
@@ -13,9 +15,13 @@ export class ComposerComponent {
   private sendBtn: HTMLButtonElement;
   private cancelBtn: HTMLButtonElement | null;
   private pttBtn: HTMLButtonElement | null;
+  private attachBtn: HTMLButtonElement | null;
+  private fileInputEl: HTMLInputElement | null;
+  private attachmentsEl: HTMLElement | null;
   private overlayCloseBtn: HTMLButtonElement | null;
   private callbacks: ComposerCallbacks;
   private pttHolding: boolean = false;
+  private pendingAttachments: ExtractedAttachment[] = [];
 
   constructor(callbacks: ComposerCallbacks) {
     this.callbacks = callbacks;
@@ -25,6 +31,9 @@ export class ComposerComponent {
     this.sendBtn = document.getElementById('sendBtn') as HTMLButtonElement;
     this.cancelBtn = document.getElementById('cancelBtn') as HTMLButtonElement | null;
     this.pttBtn = document.getElementById('pttBtn') as HTMLButtonElement | null;
+    this.attachBtn = document.getElementById('attachBtn') as HTMLButtonElement | null;
+    this.fileInputEl = document.getElementById('fileAttachInput') as HTMLInputElement | null;
+    this.attachmentsEl = document.getElementById('composerAttachments');
     this.overlayCloseBtn = document.getElementById('overlayCloseTrigger') as HTMLButtonElement | null;
 
     this.bindEvents();
@@ -62,6 +71,96 @@ export class ComposerComponent {
         this.callbacks.onExitOverlay();
       }
     });
+
+    this.attachBtn?.addEventListener('click', () => {
+      this.fileInputEl?.click();
+    });
+
+    this.fileInputEl?.addEventListener('change', () => {
+      if (this.fileInputEl?.files && this.fileInputEl.files.length > 0) {
+        void this.addFiles(this.fileInputEl.files);
+        this.fileInputEl.value = '';
+      }
+    });
+
+    this.wrapperEl?.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      this.wrapperEl.classList.add('drag-over');
+    });
+    this.wrapperEl?.addEventListener('dragleave', () => {
+      this.wrapperEl.classList.remove('drag-over');
+    });
+    this.wrapperEl?.addEventListener('drop', (e) => {
+      e.preventDefault();
+      this.wrapperEl.classList.remove('drag-over');
+      if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+        void this.addFiles(e.dataTransfer.files);
+      }
+    });
+
+    this.inputEl?.addEventListener('paste', (e) => {
+      const files = e.clipboardData?.files;
+      if (files && files.length > 0) {
+        void this.addFiles(files);
+      }
+    });
+  }
+
+  public async addFiles(files: FileList | File[]): Promise<void> {
+    const rag = DocumentRAGService.getInstance();
+    for (const file of Array.from(files)) {
+      try {
+        const extracted = await rag.extractFile(file);
+        this.pendingAttachments.push(extracted);
+      } catch (err) {
+        console.warn('Failed to extract attached file:', file.name, err);
+      }
+    }
+    this.renderAttachments();
+  }
+
+  public getAttachments(): ExtractedAttachment[] {
+    return [...this.pendingAttachments];
+  }
+
+  public clearAttachments(): void {
+    this.pendingAttachments = [];
+    this.renderAttachments();
+  }
+
+  private renderAttachments(): void {
+    if (!this.attachmentsEl) return;
+    this.attachmentsEl.innerHTML = '';
+    if (this.pendingAttachments.length === 0) {
+      this.attachmentsEl.classList.add('hidden');
+      return;
+    }
+
+    this.attachmentsEl.classList.remove('hidden');
+    for (const att of this.pendingAttachments) {
+      const chip = document.createElement('span');
+      chip.className = 'attachment-chip';
+      const icon = att.kind === 'image' ? '🖼️' : '📄';
+      const meta = att.pageCount ? ` (${att.pageCount}p)` : '';
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'attachment-chip-name';
+      nameSpan.textContent = `${icon} ${att.name}${meta}`;
+      nameSpan.title = att.name;
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'attachment-chip-remove';
+      removeBtn.setAttribute('aria-label', `Remove ${att.name}`);
+      removeBtn.textContent = '✕';
+      removeBtn.addEventListener('click', () => {
+        this.pendingAttachments = this.pendingAttachments.filter((a) => a.id !== att.id);
+        this.renderAttachments();
+      });
+
+      chip.appendChild(nameSpan);
+      chip.appendChild(removeBtn);
+      this.attachmentsEl.appendChild(chip);
+    }
   }
 
   public autoResize(): void {
@@ -72,10 +171,13 @@ export class ComposerComponent {
 
   public submit(): void {
     const text = this.inputEl.value.trim();
-    if (!text) return;
+    const attachments = this.getAttachments();
+    if (!text && attachments.length === 0) return;
+    const finalText = text || `Analyze and explain the attached file${attachments.length > 1 ? 's' : ''}: ${attachments.map((a) => a.name).join(', ')}`;
     this.inputEl.value = '';
+    this.clearAttachments();
     this.autoResize();
-    this.callbacks.onSendMessage(text);
+    this.callbacks.onSendMessage(finalText, attachments.length > 0 ? attachments : undefined);
   }
 
   public getValue(): string {
