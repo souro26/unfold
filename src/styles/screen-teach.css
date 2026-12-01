@@ -239,6 +239,91 @@ body.screen-overlay-mode .screen-teach-container {
   color: #fff;
 }
 
+.screen-teach-status-pill {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  max-width: min(680px, 90vw);
+  border-radius: 14px;
+  padding: 8px 14px;
+}
+
+.screen-banner-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: move;
+  user-select: none;
+}
+
+.screen-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.screen-teach-status-pill .pill-btn.accent {
+  background: rgba(0, 212, 170, 0.16);
+  border-color: rgba(0, 212, 170, 0.45);
+  color: #7efce2;
+}
+
+.screen-teach-status-pill .pill-btn.auto-on {
+  background: rgba(80, 250, 123, 0.16);
+  border-color: rgba(80, 250, 123, 0.45);
+  color: #8affad;
+}
+
+.screen-teach-status-pill .pill-btn.call-active {
+  background: rgba(255, 85, 85, 0.22);
+  border-color: rgba(255, 85, 85, 0.55);
+  color: #ff9c9c;
+}
+
+.screen-teach-status-pill .pill-btn.hidden,
+.screen-banner-body.hidden {
+  display: none !important;
+}
+
+.screen-banner-body {
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #e6eef8;
+  padding: 8px 10px;
+  background: rgba(12, 14, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  white-space: pre-wrap;
+}
+
+.screen-banner-ask {
+  display: flex;
+  align-items: center;
+}
+
+.screen-banner-ask-input {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  color: #fff;
+  padding: 5px 10px;
+  font-size: 12px;
+  outline: none;
+}
+
+.screen-banner-ask-input:focus {
+  border-color: rgba(0, 212, 170, 0.6);
+}
+
+.pulse-indicator.listening { background: #50fa7b; }
+.pulse-indicator.thinking { background: #bd93f9; }
+.pulse-indicator.speaking { background: #ff5555; }
+.pulse-indicator.analyzing { background: #ffb86c; }
+
 /* ── Screen Teach Prompt Card (When waiting for permission) ── */
 .screen-teach-prompt-card {
   display: flex;

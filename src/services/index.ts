@@ -9,4 +9,8 @@ export * from './StreamClient';
 export * from './CompanionController';
 export * from './VoiceInputService';
 export * from './LearnerContextStore';
+export * from './ScreenChangeDetector';
+export * from './SessionMemory';
+export * from './CallManager';
+export * from './prompts';
 

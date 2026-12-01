@@ -1,8 +1,16 @@
 import { PointerOverlay } from '../components/PointerOverlay';
+import { ScreenChangeDetector, RepetitionFilter, ChangeLevel } from '../services/ScreenChangeDetector';
+import { CallState } from '../services/CallManager';
+import { latexToReadable } from '../utils/mathFormat';
 
 export interface ScreenTeachViewCallbacks {
   onExit: () => void;
   onToggleAgent?: () => void;
+  onAutoExplain?: (frame: CapturedFrameData, changeLevel: ChangeLevel) => void;
+  onManualExplain?: (frame?: CapturedFrameData) => void;
+  onInlineAsk?: (question: string) => void;
+  onToggleCall?: () => void;
+  onFinishCallSpeech?: () => void;
 }
 
 export interface CapturedFrameData {
@@ -23,13 +31,29 @@ export class ScreenTeachView {
   private promptCard: HTMLElement | null = null;
   private grantBtn: HTMLButtonElement | null = null;
   private statusPill: HTMLElement | null = null;
+  private statusDot: HTMLElement | null = null;
   private statusText: HTMLElement | null = null;
   private changeBtn: HTMLButtonElement | null = null;
+  private autoBtn: HTMLButtonElement | null = null;
+  private explainBtn: HTMLButtonElement | null = null;
+  private callBtn: HTMLButtonElement | null = null;
+  private callDoneBtn: HTMLButtonElement | null = null;
+  private bannerBody: HTMLElement | null = null;
+  private bannerCollapseBtn: HTMLButtonElement | null = null;
+  private askInput: HTMLInputElement | null = null;
+  private bannerDrag: HTMLElement | null = null;
 
   // Active media stream for live screen feed
   private mediaStream: MediaStream | null = null;
   private pointerOverlay: PointerOverlay = new PointerOverlay();
   private lastCaptureDimensions: { width: number; height: number } | null = null;
+
+  // Auto-watch pipeline (adapted from Jasondaou1/AI-Tutor)
+  private autoMode = false;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private pollBusy = false;
+  private readonly changeDetector = new ScreenChangeDetector();
+  private readonly repetitionFilter = new RepetitionFilter();
 
   constructor(callbacks: ScreenTeachViewCallbacks) {
     this.callbacks = callbacks;
@@ -40,8 +64,17 @@ export class ScreenTeachView {
     this.promptCard = document.getElementById('screenTeachPromptCard');
     this.grantBtn = document.getElementById('screenTeachGrantBtn') as HTMLButtonElement | null;
     this.statusPill = document.getElementById('screenTeachStatusPill');
+    this.statusDot = document.getElementById('screenTeachStatusDot');
     this.statusText = document.getElementById('screenTeachStatusText');
     this.changeBtn = document.getElementById('screenTeachChangeBtn') as HTMLButtonElement | null;
+    this.autoBtn = document.getElementById('screenTeachAutoBtn') as HTMLButtonElement | null;
+    this.explainBtn = document.getElementById('screenTeachExplainBtn') as HTMLButtonElement | null;
+    this.callBtn = document.getElementById('screenTeachCallBtn') as HTMLButtonElement | null;
+    this.callDoneBtn = document.getElementById('screenTeachCallDoneBtn') as HTMLButtonElement | null;
+    this.bannerBody = document.getElementById('screenTeachBannerBody');
+    this.bannerCollapseBtn = document.getElementById('screenTeachBannerCollapseBtn') as HTMLButtonElement | null;
+    this.askInput = document.getElementById('screenTeachAskInput') as HTMLInputElement | null;
+    this.bannerDrag = document.getElementById('screenTeachBannerDrag');
 
     if (this.container) {
       this.pointerOverlay.mount(this.container);
@@ -66,6 +99,197 @@ export class ScreenTeachView {
     this.changeBtn?.addEventListener('click', () => {
       this.requestScreenShare();
     });
+
+    this.autoBtn?.addEventListener('click', () => {
+      this.setAutoMode(!this.autoMode);
+    });
+
+    this.explainBtn?.addEventListener('click', async () => {
+      const frame = await this.captureCurrentFrameWithMetadata();
+      this.callbacks.onManualExplain?.(frame);
+    });
+
+    this.callBtn?.addEventListener('click', () => {
+      this.callbacks.onToggleCall?.();
+    });
+
+    this.callDoneBtn?.addEventListener('click', () => {
+      this.callbacks.onFinishCallSpeech?.();
+    });
+
+    this.bannerCollapseBtn?.addEventListener('click', () => {
+      this.bannerBody?.classList.add('hidden');
+      this.bannerCollapseBtn?.classList.add('hidden');
+    });
+
+    this.askInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        const q = this.askInput?.value.trim() || '';
+        if (q) {
+          if (this.askInput) this.askInput.value = '';
+          this.callbacks.onInlineAsk?.(q);
+        }
+      }
+    });
+
+    this.bindBannerDrag();
+  }
+
+  private bindBannerDrag(): void {
+    if (!this.bannerDrag || !this.statusPill) return;
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    this.bannerDrag.addEventListener('mousedown', (e) => {
+      if ((e.target as HTMLElement)?.closest('button')) return;
+      dragging = true;
+      const rect = this.statusPill!.getBoundingClientRect();
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      this.statusPill!.style.transform = 'none';
+      this.statusPill!.style.left = `${origLeft}px`;
+      this.statusPill!.style.top = `${origTop}px`;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging || !this.statusPill) return;
+      this.statusPill.style.left = `${origLeft + (e.clientX - startX)}px`;
+      this.statusPill.style.top = `${origTop + (e.clientY - startY)}px`;
+    });
+
+    window.addEventListener('mouseup', () => {
+      dragging = false;
+    });
+  }
+
+  public isAutoMode(): boolean {
+    return this.autoMode;
+  }
+
+  public setAutoMode(enabled: boolean): void {
+    this.autoMode = enabled;
+    if (this.autoBtn) {
+      this.autoBtn.textContent = enabled ? '⚡ Auto' : '🤫 Manual';
+      this.autoBtn.classList.toggle('auto-on', enabled);
+    }
+    if (enabled && this.active) {
+      this.changeDetector.forceReset();
+      this.repetitionFilter.reset();
+      this.startAutoPolling();
+    } else {
+      this.stopAutoPolling();
+    }
+  }
+
+  public setCallState(state: CallState, isActive: boolean): void {
+    if (this.callBtn) {
+      this.callBtn.textContent = isActive ? '📵 End Call' : '📞 Call';
+      this.callBtn.classList.toggle('call-active', isActive);
+    }
+    if (this.callDoneBtn) {
+      this.callDoneBtn.classList.toggle('hidden', !isActive || state !== 'listening');
+    }
+    if (this.statusDot) {
+      this.statusDot.classList.remove('listening', 'thinking', 'speaking', 'analyzing');
+      if (isActive && state !== 'idle') {
+        this.statusDot.classList.add(state);
+      }
+    }
+    if (this.statusText && isActive) {
+      const labels: Record<CallState, string> = {
+        idle: 'Observing Screen',
+        listening: 'Listening…',
+        thinking: 'Thinking…',
+        speaking: 'Speaking…',
+      };
+      this.statusText.textContent = labels[state];
+    } else if (this.statusText && !isActive) {
+      this.statusText.textContent = this.autoMode ? 'Auto-Watching Screen' : 'Observing Screen';
+    }
+  }
+
+  public setBannerText(text: string): void {
+    if (!this.bannerBody) return;
+    const readable = latexToReadable(text).trim();
+    if (!readable) {
+      this.bannerBody.classList.add('hidden');
+      this.bannerCollapseBtn?.classList.add('hidden');
+      return;
+    }
+    this.bannerBody.textContent = readable;
+    this.bannerBody.classList.remove('hidden');
+    this.bannerCollapseBtn?.classList.remove('hidden');
+    this.bannerBody.scrollTop = this.bannerBody.scrollHeight;
+  }
+
+  public setAnalyzingStatus(analyzing: boolean): void {
+    if (this.statusDot) {
+      this.statusDot.classList.toggle('analyzing', analyzing);
+    }
+    if (this.statusText) {
+      this.statusText.textContent = analyzing
+        ? 'Analyzing Screen…'
+        : this.autoMode
+          ? 'Auto-Watching Screen'
+          : 'Observing Screen';
+    }
+  }
+
+  private startAutoPolling(): void {
+    this.stopAutoPolling();
+    this.pollTimer = setInterval(() => {
+      void this.pollScreenChange();
+    }, 5000);
+  }
+
+  private stopAutoPolling(): void {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  public async pollScreenChange(): Promise<void> {
+    if (!this.active || !this.autoMode || this.pollBusy) return;
+    if (!this.video || this.video.videoWidth <= 0 || this.video.videoHeight <= 0) return;
+
+    this.pollBusy = true;
+    try {
+      const probeW = 160;
+      const probeH = 90;
+      const canvas = document.createElement('canvas');
+      canvas.width = probeW;
+      canvas.height = probeH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.drawImage(this.video, 0, 0, probeW, probeH);
+      const imgData = ctx.getImageData(0, 0, probeW, probeH);
+      const result = this.changeDetector.evaluateRgba(imgData.data, probeW, probeH);
+
+      const decision = this.repetitionFilter.shouldExplain({
+        contentText: `${result.level}:${Math.round(result.diffRatio * 100)}:${result.hammingDistance}`,
+        changeLevel: result.level,
+        skipDedup: result.level === 'minor',
+      });
+
+      if (decision.shouldExplain) {
+        const frame = await this.captureCurrentFrameWithMetadata();
+        if (frame) {
+          this.callbacks.onAutoExplain?.(frame, result.level);
+        }
+      }
+    } catch {
+      // Ignore transient frame-read errors
+    } finally {
+      this.pollBusy = false;
+    }
   }
 
   public async enter(): Promise<void> {
@@ -86,6 +310,7 @@ export class ScreenTeachView {
   public exit(): void {
     if (!this.active) return;
     this.active = false;
+    this.stopAutoPolling();
     this.pointerOverlay.clear();
     this.stopScreenShare();
     document.body.classList.remove('screen-overlay-mode');

@@ -105,9 +105,22 @@
       <div class="screen-teach-container" id="screenTeachContainer">
         <video class="screen-teach-video" id="screenTeachVideo" autoplay playsinline muted></video>
         <div class="screen-teach-status-pill" id="screenTeachStatusPill">
-          <span class="pulse-indicator"></span>
-          <span id="screenTeachStatusText">Observing Screen</span>
-          <button id="screenTeachChangeBtn" class="pill-btn" title="Change Screen / Window">Change</button>
+          <div class="screen-banner-header" id="screenTeachBannerDrag">
+            <span class="pulse-indicator" id="screenTeachStatusDot"></span>
+            <span id="screenTeachStatusText">Observing Screen</span>
+            <div class="screen-banner-actions">
+              <button id="screenTeachAutoBtn" class="pill-btn" title="Toggle Auto-Watch vs Manual Explain">🤫 Manual</button>
+              <button id="screenTeachExplainBtn" class="pill-btn accent" title="Explain Current Screen">✦ Explain</button>
+              <button id="screenTeachCallBtn" class="pill-btn call" title="Start/End Hands-Free Voice Call">📞 Call</button>
+              <button id="screenTeachCallDoneBtn" class="pill-btn hidden" title="Finish speaking turn">Done</button>
+              <button id="screenTeachChangeBtn" class="pill-btn" title="Change Screen / Window">Change</button>
+              <button id="screenTeachBannerCollapseBtn" class="pill-btn hidden" title="Collapse Explanation">✕</button>
+            </div>
+          </div>
+          <div class="screen-banner-body hidden" id="screenTeachBannerBody"></div>
+          <div class="screen-banner-ask">
+            <input type="text" id="screenTeachAskInput" class="screen-banner-ask-input" placeholder="Ask about what's on screen..." />
+          </div>
         </div>
         <div class="screen-teach-prompt-card" id="screenTeachPromptCard">
           <div class="prompt-icon">

@@ -23,6 +23,10 @@ import { SpeechService } from './services/speech';
 import { VoiceInputService } from './services/VoiceInputService';
 import { StreamClient } from './services/StreamClient';
 import { LearnerContextStore } from './services/LearnerContextStore';
+import { CallManager } from './services/CallManager';
+import { SessionMemory } from './services/SessionMemory';
+import { UNFOLD_CALL_SYSTEM_PROMPT, buildScreenTeachInstruction } from './services/prompts';
+import { ChangeLevel } from './services/ScreenChangeDetector';
 import { escapeHtml } from './utils/helpers';
 import {
   extractSpeakableSentences,
@@ -44,6 +48,8 @@ export class App {
   private isClickThrough: boolean = false;
   private companion: CompanionController = new CompanionController();
   private voiceInput: VoiceInputService;
+  private callManager: CallManager;
+  private sessionMemory: SessionMemory = new SessionMemory(8);
   private messagesContainer: HTMLElement;
 
   constructor() {
@@ -103,14 +109,91 @@ export class App {
       onStartBlackboard: () => this.enterBlackboard(),
     });
 
+    this.callManager = new CallManager({
+      onStateChange: (state) => {
+        this.screenTeachView.setCallState(state, this.callManager.isActive());
+      },
+      onUserSaid: (said) => {
+        this.screenTeachView.setBannerText(`You: ${said}`);
+      },
+      onAiResponse: (reply) => {
+        this.screenTeachView.setBannerText(reply);
+        this.sessionMemory.addTurn({
+          changeLevel: 'minor',
+          screenText: '',
+          explanation: reply,
+          triggerType: 'user_question',
+          topicHint: 'Voice Call',
+        });
+      },
+      onError: (msg) => {
+        this.screenTeachView.setBannerText(`Call notice: ${msg}`);
+      },
+      onAskQuestion: async (question, signal) => {
+        const frame = this.screenTeachView.isActive()
+          ? await this.screenTeachView.captureCurrentFrameWithMetadata()
+          : undefined;
+        const contextPrompt = buildScreenTeachInstruction({
+          changeLevel: 'minor',
+          userQuestion: question,
+          lectureContext: this.sessionMemory.formatPromptContext(),
+        });
+        let reply = '';
+        await StreamClient.getInstance().streamChat(
+          {
+            system: UNFOLD_CALL_SYSTEM_PROMPT,
+            messages: this.buildScreenTeachMessages(contextPrompt, frame?.base64),
+            max_tokens: 240,
+          },
+          {
+            signal,
+            onTextDelta: (_delta, acc) => {
+              reply = acc;
+              this.screenTeachView.setBannerText(stripPointingTagsForSpeech(acc));
+            },
+          }
+        );
+        const parsed = parsePointingTags(reply);
+        if (parsed.point && this.screenTeachView.isActive()) {
+          this.screenTeachView.pointAtImageCoordinate(parsed.point.x, parsed.point.y, parsed.point.label);
+        }
+        return parsed.cleanText;
+      },
+    });
+
     this.screenTeachView = new ScreenTeachView({
       onExit: () => {
+        this.callManager.endCall();
+        this.sessionMemory.reset();
         this.composer.setPlaceholder('Message Unfold…');
         this.composer.hide();
         this.agentPanel.close();
         this.homeView.show();
       },
       onToggleAgent: () => this.toggleAgentPanel(),
+      onAutoExplain: (frame, changeLevel) => {
+        void this.runScreenTeachExplain(frame, changeLevel, { forced: false });
+      },
+      onManualExplain: (frame) => {
+        void this.runScreenTeachExplain(frame, 'major', { forced: true });
+      },
+      onInlineAsk: (question) => {
+        if (this.callManager.isActive()) {
+          void this.callManager.sendText(question);
+        } else {
+          void this.handleSendMessage(question, { speakResponse: true });
+        }
+      },
+      onToggleCall: () => {
+        if (this.callManager.isActive()) {
+          this.callManager.endCall();
+        } else {
+          void this.callManager.startCall();
+        }
+      },
+      onFinishCallSpeech: () => {
+        void this.callManager.flushUserSpeech();
+      },
     });
 
     this.blackboardView = new BlackboardView({
@@ -246,6 +329,93 @@ export class App {
   public scrollToBottom(): void {
     const area = document.getElementById('agentPanelBody') || document.getElementById('conversationArea');
     if (area) area.scrollTop = area.scrollHeight;
+  }
+
+  private buildScreenTeachMessages(prompt: string, imageBase64?: string) {
+    if (!imageBase64) {
+      return [{ role: 'user' as const, content: prompt }];
+    }
+    return [
+      {
+        role: 'user' as const,
+        content: [
+          {
+            type: 'image' as const,
+            source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: imageBase64 },
+          },
+          { type: 'text' as const, text: prompt },
+        ],
+      },
+    ];
+  }
+
+  private async runScreenTeachExplain(
+    frame: { base64: string; width: number; height: number } | undefined,
+    changeLevel: ChangeLevel,
+    opts: { forced: boolean }
+  ): Promise<void> {
+    if (!frame?.base64) {
+      this.screenTeachView.setBannerText('Share a screen or window first so I can explain what is on it.');
+      return;
+    }
+
+    SpeechService.stop();
+    this.screenTeachView.clearPointer();
+    this.screenTeachView.setAnalyzingStatus(true);
+
+    const instruction = buildScreenTeachInstruction({
+      changeLevel,
+      forced: opts.forced,
+      lectureContext: this.sessionMemory.formatPromptContext(),
+    });
+
+    try {
+      let spokenOffset = 0;
+      const outcome = await this.companion.runRequest(async (ctx) => {
+        let fullText = '';
+        await StreamClient.getInstance().streamChat(
+          {
+            system: UNFOLD_CALL_SYSTEM_PROMPT,
+            messages: this.buildScreenTeachMessages(instruction, frame.base64),
+            max_tokens: 512,
+          },
+          {
+            signal: ctx.signal,
+            onTextDelta: (_delta, acc) => {
+              if (!ctx.isCurrent()) return;
+              ctx.markStreaming();
+              fullText = acc;
+              this.screenTeachView.setBannerText(stripPointingTagsForSpeech(acc));
+              const { sentences, nextOffset } = extractSpeakableSentences(acc, spokenOffset);
+              spokenOffset = nextOffset;
+              for (const s of sentences) {
+                SpeechService.enqueueSentence(s);
+              }
+            },
+          }
+        );
+        return fullText;
+      });
+
+      if (outcome.status === 'completed' && outcome.result) {
+        const parsed = parsePointingTags(outcome.result);
+        this.screenTeachView.setBannerText(parsed.cleanText);
+        if (parsed.point && this.screenTeachView.isActive()) {
+          this.screenTeachView.pointAtImageCoordinate(parsed.point.x, parsed.point.y, parsed.point.label);
+        }
+        this.sessionMemory.addTurn({
+          changeLevel,
+          screenText: '',
+          explanation: parsed.cleanText,
+          triggerType: opts.forced ? 'repeat_request' : 'auto',
+          topicHint: 'Screen Teach',
+        });
+      }
+    } catch (err: any) {
+      this.screenTeachView.setBannerText(err?.message || 'Screen explanation failed.');
+    } finally {
+      this.screenTeachView.setAnalyzingStatus(false);
+    }
   }
 
   public async handleSendMessage(text: string, options?: { speakResponse?: boolean }): Promise<void> {

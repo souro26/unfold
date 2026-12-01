@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getSettings } from './ipc';
 import { StreamClient } from './StreamClient';
 import { stripPointingTagsForSpeech } from '../utils/pointParser';
+import { latexToSpoken } from '../utils/mathFormat';
 
 export interface SpeechOptions {
   rate?: number;
@@ -143,7 +144,7 @@ export class SpeechService {
    * Process text and SSML tags (e.g. <break>, <emphasis>) into TTS-friendly phrases
    */
   public static parseSSML(input: string): string {
-    return stripPointingTagsForSpeech(input)
+    const withoutTags = stripPointingTagsForSpeech(input)
       // Convert breaks to ellipses / punctuation for natural pauses in Web Speech API
       .replace(/<break\s+time=["']?(\d+m?s)["']?\s*\/?>/gi, ' ... ')
       .replace(/<break\s*\/?>/gi, ' ... ')
@@ -151,7 +152,9 @@ export class SpeechService {
       .replace(/<(?:emphasis|prosody|say-as)[^>]*>(.*?)<\/(?:emphasis|prosody|say-as)>/gi, '$1')
       // Strip markdown code and formatting
       .replace(/```[\s\S]*?```/g, 'code snippet omitted')
-      .replace(/`([^`]+)`/g, '$1')
+      .replace(/`([^`]+)`/g, '$1');
+
+    return latexToSpoken(withoutTags)
       .replace(/[*_#$[\]()]/g, '')
       .replace(/\s+/g, ' ')
       .trim();
