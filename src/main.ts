@@ -245,12 +245,51 @@ export class App {
       this.composer.show();
       this.agentPanel.open();
       this.renderMessages(conv.messages);
+
+      const latestSteps = this.extractLatestVideoSteps(conv.messages);
+      if (latestSteps && latestSteps.length > 0) {
+        this.enterBlackboard();
+        void this.blackboardView.open(latestSteps);
+      } else if (this.blackboardView.isOpen()) {
+        this.blackboardView.close();
+      }
     } else {
+      if (this.blackboardView.isOpen()) {
+        this.blackboardView.close();
+      }
       this.homeView.show();
       this.composer.hide();
       this.agentPanel.close();
       this.clearMessages();
     }
+  }
+
+  public extractLatestVideoSteps(messages: Message[]): BlackboardStep[] | null {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (msg.role !== 'assistant') continue;
+
+      if (Array.isArray(msg.blackboard_steps) && msg.blackboard_steps.length > 0) {
+        return msg.blackboard_steps;
+      }
+
+      if (msg.content) {
+        const jsonMatch = msg.content.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        const candidate = jsonMatch ? jsonMatch[1].trim() : msg.content.trim();
+        if (candidate.includes('"steps"') || candidate.startsWith('[')) {
+          try {
+            const parsed = JSON.parse(candidate);
+            const steps = Array.isArray(parsed) ? parsed : parsed?.steps;
+            if (Array.isArray(steps) && steps.length > 0) {
+              return steps;
+            }
+          } catch {
+            // Ignore malformed legacy JSON
+          }
+        }
+      }
+    }
+    return null;
   }
 
   public startNewChat(): void {
@@ -593,6 +632,7 @@ export class App {
           this.enterBlackboard();
         }
         if (result.plan.steps.length > 0) {
+          assistantMsg.blackboard_steps = result.plan.steps;
           const reasoningPayload = {
             pedagogy: result.trace.pedagogicalReasoning,
             spatial_layout: result.trace.spatialBlueprintReasoning,

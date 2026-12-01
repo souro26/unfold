@@ -1,3 +1,5 @@
+import type { BlackboardStep } from './blackboard';
+
 export interface Message {
   role: 'user' | 'assistant';
   content: string;
@@ -5,6 +7,7 @@ export interface Message {
   streaming?: boolean;
   image_base64?: string;
   image_ref?: string;
+  blackboard_steps?: BlackboardStep[];
 }
 
 export interface Conversation {
