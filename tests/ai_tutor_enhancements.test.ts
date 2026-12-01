@@ -11,6 +11,8 @@ import { ScreenChangeDetector, RepetitionFilter } from '../src/services/ScreenCh
 import { SessionMemory } from '../src/services/SessionMemory';
 import { CallManager, isEndCallCommand } from '../src/services/CallManager';
 import { MotionVectorRenderer, safeEvalMathExpr } from '../src/renderer-motion';
+import { ScreenTeachView } from '../src/views/ScreenTeachView';
+import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -210,5 +212,49 @@ describe('AI-Tutor adaptations', () => {
     expect(safeEvalMathExpr('x^2 + 2*x + 1', 3)).toBe(16);
     expect(safeEvalMathExpr('sin(pi / 2)', 0)).toBeCloseTo(1, 5);
     expect(safeEvalMathExpr('sqrt(16) - abs(-3)', 0)).toBe(1);
+  });
+
+  it('toggles ScreenTeachView between Manual (wait for prompt) and Auto (teach on screen change)', () => {
+    const dom = new JSDOM(`<!DOCTYPE html><body>
+      <div id="screenTeachContainer">
+        <video id="screenTeachVideo"></video>
+        <div id="screenTeachStatusPill">
+          <span id="screenTeachStatusDot"></span>
+          <span id="screenTeachStatusText">Observing Screen</span>
+          <button id="screenTeachAutoBtn">🤫 Manual</button>
+          <button id="screenTeachExplainBtn">✦ Explain</button>
+          <button id="screenTeachCallBtn">📞 Call</button>
+          <button id="screenTeachCallDoneBtn" class="hidden"></button>
+          <button id="screenTeachChangeBtn"></button>
+          <button id="screenTeachBannerCollapseBtn" class="hidden"></button>
+          <div id="screenTeachBannerBody" class="hidden"></div>
+          <input id="screenTeachAskInput" />
+        </div>
+      </div>
+    </body>`);
+
+    const prevDoc = globalThis.document;
+    const prevWin = globalThis.window;
+    globalThis.document = dom.window.document;
+    globalThis.window = dom.window as any;
+
+    try {
+      const view = new ScreenTeachView({ onExit: () => {} });
+      expect(view.isAutoMode()).toBe(false);
+
+      const autoBtn = dom.window.document.getElementById('screenTeachAutoBtn') as HTMLButtonElement;
+      autoBtn.click();
+      expect(view.isAutoMode()).toBe(true);
+      expect(autoBtn.textContent).toBe('⚡ Auto');
+      expect(dom.window.document.getElementById('screenTeachStatusText')?.textContent).toBe('Auto-Watching (Live)');
+
+      autoBtn.click();
+      expect(view.isAutoMode()).toBe(false);
+      expect(autoBtn.textContent).toBe('🤫 Manual');
+      expect(dom.window.document.getElementById('screenTeachStatusText')?.textContent).toBe('Manual (Wait for Prompt)');
+    } finally {
+      globalThis.document = prevDoc;
+      globalThis.window = prevWin;
+    }
   });
 });

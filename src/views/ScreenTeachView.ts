@@ -52,6 +52,8 @@ export class ScreenTeachView {
   private autoMode = false;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private pollBusy = false;
+  private analyzing = false;
+  private lastAutoExplainAt = 0;
   private readonly changeDetector = new ScreenChangeDetector();
   private readonly repetitionFilter = new RepetitionFilter();
 
@@ -133,6 +135,17 @@ export class ScreenTeachView {
       }
     });
 
+    window.addEventListener('focus', () => {
+      if (this.active && this.autoMode) {
+        void this.pollScreenChange();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (this.active && this.autoMode && !document.hidden) {
+        void this.pollScreenChange();
+      }
+    });
+
     this.bindBannerDrag();
   }
 
@@ -177,11 +190,19 @@ export class ScreenTeachView {
     if (this.autoBtn) {
       this.autoBtn.textContent = enabled ? '⚡ Auto' : '🤫 Manual';
       this.autoBtn.classList.toggle('auto-on', enabled);
+      this.autoBtn.title = enabled
+        ? 'Auto: Teaching immediately when screen changes (click for Manual)'
+        : 'Manual: Waiting for your prompt or Explain click (click for Auto)';
+    }
+    if (this.statusText && !this.analyzing) {
+      this.statusText.textContent = enabled ? 'Auto-Watching (Live)' : 'Manual (Wait for Prompt)';
     }
     if (enabled && this.active) {
       this.changeDetector.forceReset();
       this.repetitionFilter.reset();
+      this.lastAutoExplainAt = 0;
       this.startAutoPolling();
+      void this.pollScreenChange();
     } else {
       this.stopAutoPolling();
     }
@@ -229,6 +250,10 @@ export class ScreenTeachView {
   }
 
   public setAnalyzingStatus(analyzing: boolean): void {
+    this.analyzing = analyzing;
+    if (!analyzing) {
+      this.lastAutoExplainAt = Date.now();
+    }
     if (this.statusDot) {
       this.statusDot.classList.toggle('analyzing', analyzing);
     }
@@ -236,8 +261,8 @@ export class ScreenTeachView {
       this.statusText.textContent = analyzing
         ? 'Analyzing Screen…'
         : this.autoMode
-          ? 'Auto-Watching Screen'
-          : 'Observing Screen';
+          ? 'Auto-Watching (Live)'
+          : 'Manual (Wait for Prompt)';
     }
   }
 
@@ -245,7 +270,7 @@ export class ScreenTeachView {
     this.stopAutoPolling();
     this.pollTimer = setInterval(() => {
       void this.pollScreenChange();
-    }, 5000);
+    }, 1000);
   }
 
   private stopAutoPolling(): void {
@@ -256,8 +281,8 @@ export class ScreenTeachView {
   }
 
   public async pollScreenChange(): Promise<void> {
-    if (!this.active || !this.autoMode || this.pollBusy) return;
-    if (!this.video || this.video.videoWidth <= 0 || this.video.videoHeight <= 0) return;
+    if (!this.active || !this.autoMode || this.pollBusy || this.analyzing) return;
+    if (this.lastAutoExplainAt > 0 && Date.now() - this.lastAutoExplainAt < 1500) return;
 
     this.pollBusy = true;
     try {
@@ -269,7 +294,24 @@ export class ScreenTeachView {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      ctx.drawImage(this.video, 0, 0, probeW, probeH);
+      let capturedFrame: CapturedFrameData | undefined;
+
+      if (this.video && this.video.videoWidth > 0 && this.video.videoHeight > 0) {
+        ctx.drawImage(this.video, 0, 0, probeW, probeH);
+      } else if (this.isTauri()) {
+        capturedFrame = await this.captureCurrentFrameWithMetadata();
+        if (!capturedFrame?.base64) return;
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = reject;
+          el.src = `data:image/jpeg;base64,${capturedFrame!.base64}`;
+        });
+        ctx.drawImage(img, 0, 0, probeW, probeH);
+      } else {
+        return;
+      }
+
       const imgData = ctx.getImageData(0, 0, probeW, probeH);
       const result = this.changeDetector.evaluateRgba(imgData.data, probeW, probeH);
 
@@ -280,7 +322,7 @@ export class ScreenTeachView {
       });
 
       if (decision.shouldExplain) {
-        const frame = await this.captureCurrentFrameWithMetadata();
+        const frame = capturedFrame ?? (await this.captureCurrentFrameWithMetadata());
         if (frame) {
           this.callbacks.onAutoExplain?.(frame, result.level);
         }
@@ -304,6 +346,8 @@ export class ScreenTeachView {
       } else {
         await this.requestScreenShare();
       }
+    } else {
+      this.showStreamUI();
     }
   }
 
@@ -467,7 +511,13 @@ export class ScreenTeachView {
       this.statusPill.classList.add('active');
     }
     if (this.statusText) {
-      this.statusText.textContent = 'Observing Screen';
+      this.statusText.textContent = this.autoMode ? 'Auto-Watching (Live)' : 'Manual (Wait for Prompt)';
+    }
+    if (this.autoMode && this.active) {
+      this.changeDetector.forceReset();
+      this.repetitionFilter.reset();
+      this.startAutoPolling();
+      void this.pollScreenChange();
     }
   }
 
