@@ -206,6 +206,12 @@ describe('AI-Tutor adaptations', () => {
       expect(html).not.toContain('vizRenderModeBtn');
       expect(html).not.toContain('vizPresentation');
       expect(html).not.toContain('presentationHud');
+      expect(html).not.toContain('exportMermaid');
+      expect(html).not.toContain('exportExcalidraw');
+      expect(html).not.toContain('exportPlantUML');
+      expect(html).toContain('exportVideo');
+      expect(html).toContain('exportPng');
+      expect(html).toContain('exportManim');
       expect(html).toContain('videoDownloadBtn');
     }
 

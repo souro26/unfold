@@ -73,10 +73,13 @@ export class BlackboardView {
   // Export elements
   private exportBtn: HTMLButtonElement | null;
   private exportMenu: HTMLElement | null;
+  private exportVideoBtn: HTMLElement | null;
+  private exportPngBtn: HTMLElement | null;
   private exportMermaidBtn: HTMLElement | null;
   private exportExcalidrawBtn: HTMLElement | null;
   private exportPlantUMLBtn: HTMLElement | null;
   private exportManimBtn: HTMLElement | null;
+  private autoRecordingLesson: boolean = false;
 
   private currentSteps: BlackboardStep[] = [];
   private currentStepIndex: number = 0;
@@ -143,6 +146,8 @@ export class BlackboardView {
     // Export elements
     this.exportBtn = document.getElementById('vizExportBtn') as HTMLButtonElement | null;
     this.exportMenu = document.getElementById('exportMenu') as HTMLElement | null;
+    this.exportVideoBtn = document.getElementById('exportVideo');
+    this.exportPngBtn = document.getElementById('exportPng');
     this.exportMermaidBtn = document.getElementById('exportMermaid');
     this.exportExcalidrawBtn = document.getElementById('exportExcalidraw');
     this.exportPlantUMLBtn = document.getElementById('exportPlantUML');
@@ -252,6 +257,8 @@ export class BlackboardView {
       }
     });
 
+    this.exportVideoBtn?.addEventListener('click', () => this.exportDiagram('video'));
+    this.exportPngBtn?.addEventListener('click', () => this.exportDiagram('png'));
     this.exportMermaidBtn?.addEventListener('click', () => this.exportDiagram('mermaid'));
     this.exportExcalidrawBtn?.addEventListener('click', () => this.exportDiagram('excalidraw'));
     this.exportPlantUMLBtn?.addEventListener('click', () => this.exportDiagram('plantuml'));
@@ -1133,7 +1140,16 @@ export class BlackboardView {
         this.videoCurrentTime = this.videoTotalDuration;
         this.updateVideoTimelineUI();
         this.pauseVideoPlayback();
+        if (this.autoRecordingLesson && this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+          this.autoRecordingLesson = false;
+          this.mediaRecorder.stop();
+        }
         return;
+      }
+
+      if (this.autoRecordingLesson && this.videoDownloadBtn && this.videoTotalDuration > 0) {
+        const pct = Math.min(99, Math.round((this.videoCurrentTime / this.videoTotalDuration) * 100));
+        this.videoDownloadBtn.textContent = `⏹ ${pct}%`;
       }
 
       this.updateVideoTimelineUI();
@@ -1205,6 +1221,7 @@ export class BlackboardView {
 
   public toggleVideoRecording(): void {
     if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+      this.autoRecordingLesson = false;
       this.mediaRecorder.stop();
       if (this.videoDownloadBtn) this.videoDownloadBtn.textContent = '⬇ Video';
       return;
@@ -1217,32 +1234,42 @@ export class BlackboardView {
 
     try {
       const stream = this.canvasEl.captureStream(60);
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
-        ? 'video/webm;codecs=vp9'
-        : 'video/webm';
+      const candidates = [
+        { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
+        { mime: 'video/mp4', ext: 'mp4' },
+        { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+        { mime: 'video/webm', ext: 'webm' },
+      ];
+      const chosen = candidates.find((c) => MediaRecorder.isTypeSupported(c.mime)) || {
+        mime: 'video/webm',
+        ext: 'webm',
+      };
+
       this.recordedChunks = [];
-      this.mediaRecorder = new MediaRecorder(stream, { mimeType });
+      this.mediaRecorder = new MediaRecorder(stream, { mimeType: chosen.mime });
       this.mediaRecorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
       };
       this.mediaRecorder.onstop = () => {
-        const blob = new Blob(this.recordedChunks, { type: 'video/webm' });
+        this.autoRecordingLesson = false;
+        if (this.videoDownloadBtn) this.videoDownloadBtn.textContent = '⬇ Video';
+        const blob = new Blob(this.recordedChunks, { type: chosen.mime });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `unfold-lesson-${Date.now()}.webm`;
+        a.download = `unfold-lesson-${Date.now()}.${chosen.ext}`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        this.flashBezel('Video Saved');
+        this.flashBezel(`Saved .${chosen.ext}`);
       };
 
+      this.autoRecordingLesson = true;
       this.mediaRecorder.start(250);
-      if (this.videoDownloadBtn) this.videoDownloadBtn.textContent = '⏹ Save';
-      if (!this.isVideoPlaying) {
-        this.restartVideo();
-      }
-      this.flashBezel('Recording Video…');
+      if (this.videoDownloadBtn) this.videoDownloadBtn.textContent = '⏹ 0%';
+      this.restartVideo();
+      this.flashBezel('Rendering Video…');
     } catch (err) {
+      this.autoRecordingLesson = false;
       console.warn('Video recording failed:', err);
       this.flashBezel('Recording failed');
     }
@@ -1503,11 +1530,22 @@ export class BlackboardView {
     return this.isVideoPlaying;
   }
 
-  public exportDiagram(format: 'mermaid' | 'excalidraw' | 'plantuml' | 'manim' | string): void {
+  public exportDiagram(format: 'video' | 'png' | 'manim' | 'mermaid' | 'excalidraw' | 'plantuml' | string): void {
     this.exportMenu?.classList.add('hidden');
     if (this.currentSteps.length === 0) return;
 
-    if (format === 'mermaid') {
+    if (format === 'video') {
+      this.toggleVideoRecording();
+    } else if (format === 'png') {
+      if (this.canvasEl && typeof this.canvasEl.toDataURL === 'function') {
+        const dataUrl = this.canvasEl.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `unfold-lesson-${Date.now()}.png`;
+        a.click();
+        this.flashBezel('Saved .png');
+      }
+    } else if (format === 'mermaid') {
       const code = ExportService.toMermaid(this.currentSteps);
       ExportService.downloadFile('diagram.mmd', code, 'text/vnd.mermaid');
     } else if (format === 'excalidraw') {
