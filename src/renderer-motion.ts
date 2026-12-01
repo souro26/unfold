@@ -115,7 +115,8 @@ export class MotionVectorRenderer {
     step: BlackboardStep,
     viewport?: { zoom: number; rotation: number; panX: number; panY: number },
     precomputedFit?: { scale: number; transX: number; transY: number },
-    animationProgress: number = 1.0
+    animationProgress: number = 1.0,
+    elapsedSec: number = 0
   ): boolean {
     if (!this.canvas || !this.ctx) return false;
     const ctx = this.ctx;
@@ -148,12 +149,13 @@ export class MotionVectorRenderer {
       ctx.translate(fit.transX, fit.transY);
       ctx.scale(fit.scale, fit.scale);
 
-      // 4. Render elements with animated motion progress
+      // 4. Render elements with animated motion progress + continuous 60fps keyframes
       const elements = step.elements || [];
       const totalElements = elements.length;
 
       for (let i = 0; i < totalElements; i++) {
-        const el = elements[i];
+        const baseEl = elements[i];
+        const el = elapsedSec > 0 ? this.applyTimeAnimation(baseEl, elapsedSec) : baseEl;
         // Stagger element animation so base elements draw first, then arrows, then labels
         const elemStartProgress = totalElements > 1 ? (i / totalElements) * 0.45 : 0;
         const elemDurationFraction = totalElements > 1 ? (1.0 - elemStartProgress) : 1.0;
@@ -173,6 +175,87 @@ export class MotionVectorRenderer {
       try { ctx.restore(); } catch {}
       return false;
     }
+  }
+
+  public renderFrameAtTime(
+    step: BlackboardStep,
+    elapsedSec: number,
+    viewport?: { zoom: number; rotation: number; panX: number; panY: number },
+    drawProgress: number = 1.0
+  ): boolean {
+    return this.renderStep(step, viewport, undefined, drawProgress, elapsedSec);
+  }
+
+  public applyTimeAnimation(el: DrawingElement, elapsedSec: number): DrawingElement {
+    const anim = el.animate;
+    if (!anim) return el;
+    const speed = anim.speed ?? 1.2;
+    const t = elapsedSec * speed;
+
+    if (anim.motion === 'pulse' || anim.motion === 'scalePulse') {
+      const factor = 1 + 0.14 * Math.sin(t * 2.2);
+      return {
+        ...el,
+        strokeWidth: (el.strokeWidth || 2) * (1 + 0.25 * Math.sin(t * 2.2)),
+        radius: el.radius ? el.radius * factor : el.radius,
+      };
+    }
+
+    if (anim.motion === 'float') {
+      const dy = 6 * Math.sin(t * 1.6);
+      return {
+        ...el,
+        start: el.start ? { ...el.start, y: el.start.y + dy } : el.start,
+        end: el.end ? { ...el.end, y: el.end.y + dy } : el.end,
+      };
+    }
+
+    if (anim.motion === 'slide') {
+      const wave = 0.5 * (1 - Math.cos(t * 1.4));
+      const ox = (anim.dx ?? 0) * wave;
+      const oy = (anim.dy ?? 0) * wave;
+      return {
+        ...el,
+        start: el.start ? { ...el.start, x: el.start.x + ox, y: el.start.y + oy } : el.start,
+        end: el.end ? { ...el.end, x: el.end.x + ox, y: el.end.y + oy } : el.end,
+      };
+    }
+
+    if (anim.motion === 'orbit' && el.start) {
+      const cx = anim.orbitCenter?.x ?? 450;
+      const cy = anim.orbitCenter?.y ?? 280;
+      const r = anim.orbitRadius ?? Math.hypot(el.start.x - cx, el.start.y - cy);
+      const baseAngle = Math.atan2(el.start.y - cy, el.start.x - cx);
+      const nextAngle = baseAngle + t * 0.85;
+      const nx = cx + r * Math.cos(nextAngle);
+      const ny = cy + r * Math.sin(nextAngle);
+      const dx = nx - el.start.x;
+      const dy = ny - el.start.y;
+      return {
+        ...el,
+        start: { ...el.start, x: nx, y: ny },
+        end: el.end ? { ...el.end, x: el.end.x + dx, y: el.end.y + dy } : el.end,
+      };
+    }
+
+    if (anim.motion === 'rotate' && el.start && el.end) {
+      const maxRad = ((anim.angleDeg ?? 35) * Math.PI) / 180;
+      const delta = maxRad * Math.sin(t * 1.1);
+      const vx = el.end.x - el.start.x;
+      const vy = el.end.y - el.start.y;
+      const cos = Math.cos(delta);
+      const sin = Math.sin(delta);
+      return {
+        ...el,
+        end: {
+          ...el.end,
+          x: el.start.x + vx * cos - vy * sin,
+          y: el.start.y + vx * sin + vy * cos,
+        },
+      };
+    }
+
+    return el;
   }
 
   public animateStep(

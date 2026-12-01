@@ -50,8 +50,9 @@ export class BlackboardView {
   private videoPlayPauseBtn: HTMLButtonElement | null = null;
   private videoPlayLabel: HTMLElement | null = null;
   private videoPlayIcon: SVGElement | null = null;
-  private videoReplayBtn: HTMLButtonElement | null = null;
-  private videoSceneIndicator: HTMLElement | null = null;
+  private videoDownloadBtn: HTMLButtonElement | null = null;
+  private mediaRecorder: MediaRecorder | null = null;
+  private recordedChunks: Blob[] = [];
   private videoSpeedBtn: HTMLButtonElement | null = null;
   private videoMuteBtn: HTMLButtonElement | null = null;
   private videoVolumeSlider: HTMLInputElement | null = null;
@@ -168,8 +169,7 @@ export class BlackboardView {
     this.videoPlayPauseBtn = document.getElementById('videoPlayPauseBtn') as HTMLButtonElement | null;
     this.videoPlayLabel = document.getElementById('videoPlayLabel');
     this.videoPlayIcon = document.getElementById('videoPlayIcon') as unknown as SVGElement | null;
-    this.videoReplayBtn = document.getElementById('videoReplayBtn') as HTMLButtonElement | null;
-    this.videoSceneIndicator = document.getElementById('videoSceneIndicator');
+    this.videoDownloadBtn = document.getElementById('videoDownloadBtn') as HTMLButtonElement | null;
     this.videoSpeedBtn = document.getElementById('videoSpeedBtn') as HTMLButtonElement | null;
     this.videoMuteBtn = document.getElementById('videoMuteBtn') as HTMLButtonElement | null;
     this.videoVolumeSlider = document.getElementById('videoVolumeSlider') as HTMLInputElement | null;
@@ -284,7 +284,7 @@ export class BlackboardView {
 
     // Video Stream Player events
     this.videoPlayPauseBtn?.addEventListener('click', () => this.toggleVideoPlayback());
-    this.videoReplayBtn?.addEventListener('click', () => this.restartVideo());
+    this.videoDownloadBtn?.addEventListener('click', () => this.toggleVideoRecording());
     this.videoScrubber?.addEventListener('input', (e) => this.onScrubberSeek(e));
     this.videoSpeedBtn?.addEventListener('click', () => this.cyclePlaybackSpeed());
     this.videoMuteBtn?.addEventListener('click', () => this.toggleMute());
@@ -1246,10 +1246,6 @@ export class BlackboardView {
       const pct = this.videoTotalDuration > 0 ? (this.videoCurrentTime / this.videoTotalDuration) * 100 : 0;
       this.videoProgressFill.style.width = `${pct}%`;
     }
-    if (this.videoSceneIndicator) {
-      const total = this.currentSteps.length;
-      this.videoSceneIndicator.textContent = total > 0 ? `Scene ${this.currentStepIndex + 1} of ${total}` : 'Scene 0 of 0';
-    }
   }
 
   public formatVideoTime(seconds: number): string {
@@ -1356,6 +1352,13 @@ export class BlackboardView {
         }
       }
 
+      if (this.renderEngine === 'motion' && this.motionRenderer.isAvailable()) {
+        const accumulated = this.getAccumulatedStep(this.currentStepIndex);
+        if (accumulated.elements?.some((el) => !!el.animate)) {
+          this.motionRenderer.renderFrameAtTime(accumulated, this.videoCurrentTime, this.viewport, 1.0);
+        }
+      }
+
       this.videoAnimFrameId = requestAnimationFrame(tick);
     };
 
@@ -1386,6 +1389,51 @@ export class BlackboardView {
     } else {
       SpeechService.stop();
       this.updateSubtitles();
+    }
+  }
+
+  public toggleVideoRecording(): void {
+    if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+      this.mediaRecorder.stop();
+      if (this.videoDownloadBtn) this.videoDownloadBtn.textContent = '⬇ Video';
+      return;
+    }
+
+    if (!this.canvasEl || typeof this.canvasEl.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+      this.flashBezel('Video export unsupported');
+      return;
+    }
+
+    try {
+      const stream = this.canvasEl.captureStream(60);
+      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? 'video/webm;codecs=vp9'
+        : 'video/webm';
+      this.recordedChunks = [];
+      this.mediaRecorder = new MediaRecorder(stream, { mimeType });
+      this.mediaRecorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) this.recordedChunks.push(e.data);
+      };
+      this.mediaRecorder.onstop = () => {
+        const blob = new Blob(this.recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `unfold-lesson-${Date.now()}.webm`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.flashBezel('Video Saved');
+      };
+
+      this.mediaRecorder.start(250);
+      if (this.videoDownloadBtn) this.videoDownloadBtn.textContent = '⏹ Save';
+      if (!this.isVideoPlaying) {
+        this.restartVideo();
+      }
+      this.flashBezel('Recording Video…');
+    } catch (err) {
+      console.warn('Video recording failed:', err);
+      this.flashBezel('Recording failed');
     }
   }
 

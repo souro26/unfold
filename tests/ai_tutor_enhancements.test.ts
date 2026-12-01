@@ -10,6 +10,9 @@ import {
 import { ScreenChangeDetector, RepetitionFilter } from '../src/services/ScreenChangeDetector';
 import { SessionMemory } from '../src/services/SessionMemory';
 import { CallManager, isEndCallCommand } from '../src/services/CallManager';
+import { MotionVectorRenderer } from '../src/renderer-motion';
+import fs from 'node:fs';
+import path from 'node:path';
 
 describe('AI-Tutor adaptations', () => {
   it('converts LaTeX math into readable Unicode and natural spoken English', () => {
@@ -159,5 +162,45 @@ describe('AI-Tutor adaptations', () => {
     expect(endedByVoice).toBe(true);
     expect(call.isActive()).toBe(false);
     expect(call.getState()).toBe('idle');
+  });
+
+  it('animates elements continuously over time and removes Restart/Scene UI elements', () => {
+    const renderer = new MotionVectorRenderer();
+    const orbiting = renderer.applyTimeAnimation(
+      {
+        id: 'p1',
+        type: 'circle',
+        color: '#00f0ff',
+        strokeWidth: 2,
+        start: { x: 550, y: 280 },
+        radius: 6,
+        animate: { motion: 'orbit', orbitCenter: { x: 450, y: 280 }, orbitRadius: 100, speed: 1 },
+      },
+      1.5
+    );
+    expect(orbiting.start?.x).not.toBe(550);
+    expect(orbiting.start?.y).not.toBe(280);
+
+    const sliding = renderer.applyTimeAnimation(
+      {
+        id: 'v1',
+        type: 'arrow',
+        color: '#50fa7b',
+        strokeWidth: 2,
+        start: { x: 100, y: 200 },
+        end: { x: 200, y: 200 },
+        animate: { motion: 'slide', dx: 80, dy: 0, speed: 1 },
+      },
+      1.5
+    );
+    expect(sliding.start?.x).toBeGreaterThan(100);
+
+    const indexHtml = fs.readFileSync(path.resolve(__dirname, '../src/index.html'), 'utf-8');
+    const overlayHtml = fs.readFileSync(path.resolve(__dirname, '../src/overlay.html'), 'utf-8');
+    for (const html of [indexHtml, overlayHtml]) {
+      expect(html).not.toContain('videoReplayBtn');
+      expect(html).not.toContain('videoSceneIndicator');
+      expect(html).toContain('videoDownloadBtn');
+    }
   });
 });

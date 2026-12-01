@@ -8,6 +8,16 @@ export interface Point {
   tiltY?: number;
 }
 
+export interface ElementAnimation {
+  motion: 'pulse' | 'scalePulse' | 'float' | 'slide' | 'orbit' | 'rotate';
+  dx?: number;
+  dy?: number;
+  orbitCenter?: Point;
+  orbitRadius?: number;
+  angleDeg?: number;
+  speed?: number;
+}
+
 export interface DrawingElement {
   id: string;
   type: DrawingTool;
@@ -24,6 +34,7 @@ export interface DrawingElement {
   fill?: string;
   fillStyle?: 'hachure' | 'solid' | 'zigzag' | 'cross-hatch' | 'dots' | 'dashed';
   roughness?: number;
+  animate?: ElementAnimation;
 }
 
 export interface DeepReasoningMetadata {
