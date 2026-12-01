@@ -267,6 +267,7 @@ describe('AI-Tutor adaptations', () => {
   it('persists blackboard_steps on Message and restores latest video JSON from chat history', () => {
     const mainTs = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf-8');
     expect(mainTs).toContain('extractLatestVideoSteps');
+    expect(mainTs).toContain('recoverPartialSteps');
     expect(mainTs).toContain('assistantMsg.blackboard_steps = result.plan.steps');
   });
 });

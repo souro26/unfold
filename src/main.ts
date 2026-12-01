@@ -273,23 +273,125 @@ export class App {
         return msg.blackboard_steps;
       }
 
-      if (msg.content) {
-        const jsonMatch = msg.content.match(/```(?:json)?\s*([\s\S]*?)```/i);
-        const candidate = jsonMatch ? jsonMatch[1].trim() : msg.content.trim();
-        if (candidate.includes('"steps"') || candidate.startsWith('[')) {
-          try {
-            const parsed = JSON.parse(candidate);
-            const steps = Array.isArray(parsed) ? parsed : parsed?.steps;
-            if (Array.isArray(steps) && steps.length > 0) {
-              return steps;
+      if (!msg.content) continue;
+
+      // 1. Try fenced ```json ... ``` block(s)
+      const fencedMatches = [...msg.content.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)];
+      for (const m of fencedMatches.reverse()) {
+        const parsed = this.tryParseStepsJson(m[1]);
+        if (parsed) return parsed;
+      }
+
+      // 2. Try balanced JSON object containing "steps" anywhere in prose
+      const stepsIdx = msg.content.search(/["']steps["']\s*:/);
+      if (stepsIdx !== -1) {
+        const objStart = msg.content.lastIndexOf('{', stepsIdx);
+        if (objStart !== -1) {
+          const slice = msg.content.slice(objStart);
+          const parsed = this.tryParseStepsJson(slice) || this.recoverPartialSteps(slice);
+          if (parsed) return parsed;
+        }
+      }
+
+      // 3. Try raw JSON array if the whole message is an array
+      const trimmed = msg.content.trim();
+      if (trimmed.startsWith('[')) {
+        const parsed = this.tryParseStepsJson(trimmed);
+        if (parsed) return parsed;
+      }
+    }
+    return null;
+  }
+
+  private tryParseStepsJson(raw: string): BlackboardStep[] | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      const steps = Array.isArray(parsed) ? parsed : parsed?.steps;
+      if (Array.isArray(steps) && steps.length > 0) return steps;
+    } catch {
+      // Try extracting balanced outer object/array if trailing prose exists
+      const firstBrace = trimmed.indexOf('{');
+      if (firstBrace !== -1) {
+        let depth = 0;
+        let inStr = false;
+        let escape = false;
+        for (let i = firstBrace; i < trimmed.length; i++) {
+          const ch = trimmed[i];
+          if (escape) {
+            escape = false;
+            continue;
+          }
+          if (ch === '\\') {
+            escape = true;
+            continue;
+          }
+          if (ch === '"') {
+            inStr = !inStr;
+            continue;
+          }
+          if (!inStr) {
+            if (ch === '{') depth++;
+            else if (ch === '}') {
+              depth--;
+              if (depth === 0) {
+                try {
+                  const obj = JSON.parse(trimmed.slice(firstBrace, i + 1));
+                  if (Array.isArray(obj?.steps) && obj.steps.length > 0) return obj.steps;
+                } catch {}
+                break;
+              }
             }
-          } catch {
-            // Ignore malformed legacy JSON
           }
         }
       }
     }
     return null;
+  }
+
+  private recoverPartialSteps(raw: string): BlackboardStep[] | null {
+    const arrStart = raw.indexOf('[');
+    if (arrStart === -1) return null;
+    const recovered: BlackboardStep[] = [];
+    let depth = 0;
+    let objStart = -1;
+    let inStr = false;
+    let escape = false;
+
+    for (let i = arrStart + 1; i < raw.length; i++) {
+      const ch = raw[i];
+      if (escape) {
+        escape = false;
+        continue;
+      }
+      if (ch === '\\') {
+        escape = true;
+        continue;
+      }
+      if (ch === '"') {
+        inStr = !inStr;
+        continue;
+      }
+      if (inStr) continue;
+
+      if (ch === '{') {
+        if (depth === 0) objStart = i;
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 0 && objStart !== -1) {
+          try {
+            const stepObj = JSON.parse(raw.slice(objStart, i + 1));
+            if (stepObj && (stepObj.title || stepObj.elements)) {
+              recovered.push(stepObj);
+            }
+          } catch {}
+          objStart = -1;
+        }
+      }
+    }
+    return recovered.length > 0 ? recovered : null;
   }
 
   public startNewChat(): void {
