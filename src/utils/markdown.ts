@@ -31,9 +31,9 @@ export function renderMarkdown(content: string): string {
 function renderMarkdownInner(content: string, reasoningBlocks: string[] = []): string {
   if (!content) return '';
 
-  // 1. Process fenced code blocks first so inner content is not modified
+  // 1. Process fenced code blocks first (including unclosed trailing ```json blocks)
   const codeBlocks: string[] = [];
-  let processed = content.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+  let processed = content.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)(?:```|$)/g, (_, lang, code) => {
     const safeLang = escapeHtml(lang || 'text');
     const safeCode = escapeHtml(code.trim());
 

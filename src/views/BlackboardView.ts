@@ -290,6 +290,7 @@ export class BlackboardView {
 
       // Space or 'k' toggles video playback (YouTube)
       if (e.key === ' ' || e.code === 'Space' || e.key === 'k' || e.key === 'K') {
+        if (this.currentSteps.length === 0) return;
         e.preventDefault();
         this.toggleVideoPlayback();
         this.flashBezel(this.isVideoPlaying ? '▶ Play' : '⏸ Pause');
@@ -1089,7 +1090,7 @@ export class BlackboardView {
     this.updateVideoPlayPauseUI(true);
     this.lastFrameTimestamp = performance.now();
     this.startVideoClock();
-    this.syncSpeechToCurrentScene();
+    this.syncSpeechToCurrentScene(true);
   }
 
   public pauseVideoPlayback(): void {

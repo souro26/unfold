@@ -13,6 +13,7 @@ import { CallManager, isEndCallCommand } from '../src/services/CallManager';
 import { MotionVectorRenderer, safeEvalMathExpr } from '../src/renderer-motion';
 import { ScreenTeachView } from '../src/views/ScreenTeachView';
 import { BlackboardView } from '../src/views/BlackboardView';
+import { renderMarkdown } from '../src/utils/markdown';
 import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -320,5 +321,9 @@ describe('AI-Tutor adaptations', () => {
       globalThis.document = prevDoc;
       globalThis.window = prevWin;
     }
+
+    const unclosed = renderMarkdown('Lesson:\n```json\n{"steps":[{"step":1,"title":"A"}]}');
+    expect(unclosed).toContain('code-block-wrapper');
+    expect(unclosed).toContain('json');
   });
 });

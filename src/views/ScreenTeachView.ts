@@ -172,8 +172,12 @@ export class ScreenTeachView {
 
     window.addEventListener('mousemove', (e) => {
       if (!dragging || !this.statusPill) return;
-      this.statusPill.style.left = `${origLeft + (e.clientX - startX)}px`;
-      this.statusPill.style.top = `${origTop + (e.clientY - startY)}px`;
+      const maxLeft = Math.max(8, (window.innerWidth || 1280) - 140);
+      const maxTop = Math.max(8, (window.innerHeight || 720) - 80);
+      const nextLeft = Math.max(8, Math.min(maxLeft, origLeft + (e.clientX - startX)));
+      const nextTop = Math.max(8, Math.min(maxTop, origTop + (e.clientY - startY)));
+      this.statusPill.style.left = `${nextLeft}px`;
+      this.statusPill.style.top = `${nextTop}px`;
     });
 
     window.addEventListener('mouseup', () => {
@@ -354,6 +358,9 @@ export class ScreenTeachView {
   public exit(): void {
     if (!this.active) return;
     this.active = false;
+    this.setAutoMode(false);
+    this.setCallState('idle', false);
+    this.setBannerText('');
     this.stopAutoPolling();
     this.pointerOverlay.clear();
     this.stopScreenShare();

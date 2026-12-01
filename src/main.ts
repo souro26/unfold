@@ -405,6 +405,7 @@ export class App {
 
   public handleDeleteConversation(id: string): void {
     deleteConversation(id);
+    DocumentRAGService.getInstance().clearConversation(id);
     this.conversations = loadConversations();
     if (this.activeConversationId === id) {
       if (this.conversations.length > 0) {
