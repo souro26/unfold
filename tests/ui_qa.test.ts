@@ -407,8 +407,8 @@ describe('End-to-End UI & QA Test Suite', () => {
       expect(bbView.getViewport().panX).toBe(-20);
       expect(bbView.getViewport().panY).toBe(-30);
 
-      // Press '0' to reset viewport
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: '0' }));
+      // Press 'r' to reset viewport ('0'-'9' are YouTube percentage seek shortcuts)
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }));
       expect(bbView.getViewport()).toEqual({ zoom: 1.0, rotation: 0, panX: 0, panY: 0 });
 
       bbView.close();

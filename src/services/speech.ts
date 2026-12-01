@@ -27,6 +27,7 @@ export class SpeechService {
   private static currentAudio: HTMLAudioElement | null = null;
   private static currentAudioUrl: string | null = null;
   private static activeSessionId: number = 0;
+  private static volume: number = 1.0;
   private static sentenceQueue: Array<{ text: string; options: SpeechOptions }> = [];
   private static isProcessingQueue: boolean = false;
   private static activeTtsAbort: AbortController | null = null;
@@ -103,6 +104,17 @@ export class SpeechService {
 
   static getCurrentLanguage(): string {
     return this.selectedLang;
+  }
+
+  static setVolume(volume: number): void {
+    this.volume = Math.max(0, Math.min(1, volume));
+    if (this.currentAudio) {
+      this.currentAudio.volume = this.volume;
+    }
+  }
+
+  static getVolume(): number {
+    return this.volume;
   }
 
   /**
@@ -276,6 +288,7 @@ export class SpeechService {
       const utterance = new SpeechSynthesisUtterance(chunk);
       utterance.rate = rate;
       utterance.pitch = pitch;
+      utterance.volume = this.volume;
 
       const targetLang = options.lang || this.selectedLang || this.detectLanguage(chunk);
       utterance.lang = targetLang;
@@ -419,6 +432,7 @@ export class SpeechService {
       }
 
       const audio = new Audio(url);
+      audio.volume = this.volume;
       this.currentAudio = audio;
       this.currentAudioUrl = url;
       options.onStart?.();

@@ -317,6 +317,7 @@
     <div class="viz-body">
       <div class="viz-canvas-container">
         <canvas id="vizCanvas"></canvas>
+        <div class="viz-youtube-bezel" id="vizYoutubeBezel" aria-hidden="true"></div>
         <div class="viz-empty-state" id="vizEmptyState">
           <div class="viz-empty-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="26" height="26">
@@ -414,13 +415,16 @@
         </div>
 
         <div class="video-controls-right">
-          <button class="video-ctrl-btn speed-btn" id="videoSpeedBtn" title="Change Playback Speed">1x</button>
-          <button class="video-ctrl-btn" id="videoMuteBtn" title="Mute / Unmute Audio">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" id="videoMuteIcon">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
-            </svg>
-          </button>
+          <button class="video-ctrl-btn speed-btn" id="videoSpeedBtn" title="Playback Speed (&lt; / &gt;)">1x</button>
+          <div class="video-volume-control">
+            <button class="video-ctrl-btn" id="videoMuteBtn" title="Mute / Unmute (m)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" id="videoMuteIcon">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+            </button>
+            <input type="range" class="video-volume-slider" id="videoVolumeSlider" min="0" max="100" value="100" aria-label="Volume" title="Volume (Up / Down)" />
+          </div>
         </div>
 
         <!-- Hidden backward-compatibility elements for test suite -->

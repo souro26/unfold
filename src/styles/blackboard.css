@@ -750,3 +750,65 @@ body.agent-panel-open .visualization-overlay {
   color: #fff;
   transform: translateY(-1px);
 }
+
+/* YouTube-style Volume Sound Bar & Center Bezel */
+.video-volume-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.video-volume-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 78px;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.22);
+  outline: none;
+  cursor: pointer;
+}
+
+.video-volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #00d4aa;
+  cursor: pointer;
+  box-shadow: 0 0 8px rgba(0, 212, 170, 0.6);
+}
+
+.video-volume-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 50%;
+  background: #00d4aa;
+  cursor: pointer;
+}
+
+.viz-youtube-bezel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.85);
+  padding: 16px 24px;
+  border-radius: 16px;
+  background: rgba(14, 16, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 40;
+  backdrop-filter: blur(10px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.viz-youtube-bezel.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}

@@ -54,6 +54,8 @@ export class BlackboardView {
   private videoSceneIndicator: HTMLElement | null = null;
   private videoSpeedBtn: HTMLButtonElement | null = null;
   private videoMuteBtn: HTMLButtonElement | null = null;
+  private videoVolumeSlider: HTMLInputElement | null = null;
+  private youtubeBezelEl: HTMLElement | null = null;
 
   // Video Streaming State
   private isVideoPlaying: boolean = false;
@@ -61,6 +63,11 @@ export class BlackboardView {
   private videoTotalDuration: number = 40;
   private playbackSpeed: number = 1.0;
   private isMuted: boolean = false;
+  private volumePercent: number = 100;
+  private lastNonZeroVolume: number = 100;
+  private subtitlesEnabled: boolean = true;
+  private bezelTimer: ReturnType<typeof setTimeout> | null = null;
+  private canvasClickOrigin: { x: number; y: number } | null = null;
   private videoAnimFrameId: number | null = null;
   private lastFrameTimestamp: number = 0;
   private sceneTimeRanges: { start: number; end: number; duration: number; step: BlackboardStep }[] = [];
@@ -165,6 +172,8 @@ export class BlackboardView {
     this.videoSceneIndicator = document.getElementById('videoSceneIndicator');
     this.videoSpeedBtn = document.getElementById('videoSpeedBtn') as HTMLButtonElement | null;
     this.videoMuteBtn = document.getElementById('videoMuteBtn') as HTMLButtonElement | null;
+    this.videoVolumeSlider = document.getElementById('videoVolumeSlider') as HTMLInputElement | null;
+    this.youtubeBezelEl = document.getElementById('vizYoutubeBezel');
 
     // Export elements
     this.exportBtn = document.getElementById('vizExportBtn') as HTMLButtonElement | null;
@@ -279,6 +288,24 @@ export class BlackboardView {
     this.videoScrubber?.addEventListener('input', (e) => this.onScrubberSeek(e));
     this.videoSpeedBtn?.addEventListener('click', () => this.cyclePlaybackSpeed());
     this.videoMuteBtn?.addEventListener('click', () => this.toggleMute());
+    this.videoVolumeSlider?.addEventListener('input', (e) => {
+      const val = Number((e.target as HTMLInputElement).value);
+      this.setVolumePercent(val);
+    });
+
+    // Click anywhere on canvas (without dragging) to play/pause like YouTube
+    this.canvasEl?.addEventListener('pointerdown', (e) => {
+      this.canvasClickOrigin = { x: e.clientX, y: e.clientY };
+    });
+    this.canvasEl?.addEventListener('pointerup', (e) => {
+      if (!this.canvasClickOrigin || this.currentSteps.length === 0) return;
+      const dist = Math.hypot(e.clientX - this.canvasClickOrigin.x, e.clientY - this.canvasClickOrigin.y);
+      this.canvasClickOrigin = null;
+      if (dist < 5 && e.button === 0) {
+        this.toggleVideoPlayback();
+        this.flashBezel(this.isVideoPlaying ? '▶ Play' : '⏸ Pause');
+      }
+    });
 
     // Export dropdown events
     this.exportBtn?.addEventListener('click', (e) => {
@@ -331,54 +358,154 @@ export class BlackboardView {
     document.addEventListener('keydown', (e) => {
       if (!this.isOpen()) return;
 
-      if (e.key === 'F5') {
-        e.preventDefault();
-        this.togglePresentationMode();
+      const targetTag = (e.target as HTMLElement)?.tagName;
+      const isTyping =
+        targetTag === 'INPUT' ||
+        targetTag === 'TEXTAREA' ||
+        targetTag === 'SELECT' ||
+        (e.target as HTMLElement)?.isContentEditable;
+      // Allow volume slider to still receive arrow keys natively unless not focused on range
+      if (isTyping) {
+        if (e.key === 'Escape' && this.isPresentation) {
+          e.preventDefault();
+          this.exitPresentationMode();
+        }
         return;
       }
 
-      // 'i' or 'I' toggles the inspector drawer when not in text input
-      if ((e.key === 'i' || e.key === 'I') && !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+      if (e.key === 'F5' || ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey)) {
+        e.preventDefault();
+        if (e.key === 'F5') {
+          this.togglePresentationMode();
+        } else {
+          this.toggleFullscreen();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape' && this.isPresentation) {
+        e.preventDefault();
+        this.exitPresentationMode();
+        return;
+      }
+
+      // 'i' or 'I' toggles the inspector drawer
+      if (e.key === 'i' || e.key === 'I') {
         e.preventDefault();
         this.toggleInspectDrawer();
         return;
       }
 
-      // Space bar toggles video playback when not typing in text input
-      if ((e.key === ' ' || e.code === 'Space') && !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+      // Space or 'k' toggles video playback (YouTube)
+      if (e.key === ' ' || e.code === 'Space' || e.key === 'k' || e.key === 'K') {
         e.preventDefault();
-        this.toggleVideoPlayback();
+        if (this.isPresentation) {
+          this.nextStep();
+        } else {
+          this.toggleVideoPlayback();
+          this.flashBezel(this.isVideoPlaying ? '▶ Play' : '⏸ Pause');
+        }
         return;
       }
 
-      // Left/Right arrow keys seek in video mode
-      if (!['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
-        if (e.key === 'ArrowRight' && !this.isPresentation) {
-          e.preventDefault();
-          this.seekToTime(this.videoCurrentTime + 5);
-          return;
-        } else if (e.key === 'ArrowLeft' && !this.isPresentation) {
-          e.preventDefault();
-          this.seekToTime(this.videoCurrentTime - 5);
-          return;
-        }
+      // 'm' toggles mute/unmute
+      if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        this.toggleMute();
+        this.flashBezel(this.isMuted ? '🔇 Muted' : `🔊 ${this.volumePercent}%`);
+        return;
       }
 
-      if (this.isPresentation) {
-        if (e.key === 'ArrowRight' || e.key === ' ') {
-          e.preventDefault();
+      // 'c' toggles subtitles
+      if (e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        this.toggleSubtitles();
+        return;
+      }
+
+      // 'j' (-10s), 'l' (+10s), ArrowLeft (-5s), ArrowRight (+5s)
+      if (e.key === 'j' || e.key === 'J') {
+        e.preventDefault();
+        this.seekToTime(Math.max(0, this.videoCurrentTime - 10));
+        this.flashBezel('⏪ -10s');
+        return;
+      }
+      if (e.key === 'l' || e.key === 'L') {
+        e.preventDefault();
+        this.seekToTime(Math.min(this.videoTotalDuration, this.videoCurrentTime + 10));
+        this.flashBezel('⏩ +10s');
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (this.isPresentation) {
           this.nextStep();
-        } else if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          this.prevStep();
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          this.exitPresentationMode();
+        } else {
+          this.seekToTime(Math.min(this.videoTotalDuration, this.videoCurrentTime + 5));
+          this.flashBezel('⏩ +5s');
         }
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (this.isPresentation) {
+          this.prevStep();
+        } else {
+          this.seekToTime(Math.max(0, this.videoCurrentTime - 5));
+          this.flashBezel('⏪ -5s');
+        }
+        return;
       }
 
-      // Reset zoom and rotation with '0'
-      if (e.key === '0' || e.key === 'r') {
+      // ArrowUp / ArrowDown adjust volume +/-10%
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.setVolumePercent(this.volumePercent + 10);
+        this.flashBezel(`🔊 ${this.volumePercent}%`);
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.setVolumePercent(this.volumePercent - 10);
+        this.flashBezel(this.isMuted ? '🔇 Muted' : `🔊 ${this.volumePercent}%`);
+        return;
+      }
+
+      // '<' / '>' adjust playback speed
+      if (e.key === '<' || (e.shiftKey && e.key === ',')) {
+        e.preventDefault();
+        this.stepPlaybackSpeed(-1);
+        return;
+      }
+      if (e.key === '>' || (e.shiftKey && e.key === '.')) {
+        e.preventDefault();
+        this.stepPlaybackSpeed(1);
+        return;
+      }
+
+      // '0'–'9' jump to 0%–90% of video duration (YouTube)
+      if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const pct = Number(e.key) / 10;
+        this.seekToTime(this.videoTotalDuration * pct);
+        this.flashBezel(`${Number(e.key) * 10}%`);
+        return;
+      }
+
+      if (e.key === 'Home') {
+        e.preventDefault();
+        this.seekToTime(0);
+        this.flashBezel('⏮ Start');
+        return;
+      }
+      if (e.key === 'End') {
+        e.preventDefault();
+        this.seekToTime(this.videoTotalDuration);
+        return;
+      }
+
+      // Reset zoom and rotation with 'r'
+      if (e.key === 'r' || e.key === 'R') {
         this.resetViewport();
       }
     });
@@ -1275,25 +1402,104 @@ export class BlackboardView {
     if (this.videoSpeedBtn) {
       this.videoSpeedBtn.textContent = `${this.playbackSpeed}x`;
     }
+    this.flashBezel(`${this.playbackSpeed}x`);
     if (this.isVideoPlaying) {
       this.syncSpeechToCurrentScene();
     }
   }
 
-  public toggleMute(): void {
-    this.isMuted = !this.isMuted;
-    if (this.videoMuteBtn) {
-      this.videoMuteBtn.textContent = this.isMuted ? 'Unmute' : 'Mute';
-      this.videoMuteBtn.classList.toggle('active', this.isMuted);
+  public stepPlaybackSpeed(delta: number, wrap: boolean = false): void {
+    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    let currentIndex = speeds.indexOf(this.playbackSpeed);
+    if (currentIndex === -1) currentIndex = 2;
+    let nextIndex = currentIndex + delta;
+    if (wrap) {
+      nextIndex = (nextIndex + speeds.length) % speeds.length;
+    } else {
+      nextIndex = Math.max(0, Math.min(speeds.length - 1, nextIndex));
     }
-    if (this.isMuted) {
-      SpeechService.stop();
-    } else if (this.isVideoPlaying) {
+    this.playbackSpeed = speeds[nextIndex];
+    if (this.videoSpeedBtn) {
+      this.videoSpeedBtn.textContent = `${this.playbackSpeed}x`;
+    }
+    this.flashBezel(`${this.playbackSpeed}x`);
+    if (this.isVideoPlaying) {
       this.syncSpeechToCurrentScene();
     }
   }
 
+  public setVolumePercent(percent: number): void {
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+    this.volumePercent = clamped;
+    if (clamped > 0) {
+      this.lastNonZeroVolume = clamped;
+    }
+    if (this.videoVolumeSlider) {
+      this.videoVolumeSlider.value = String(clamped);
+    }
+    SpeechService.setVolume(clamped / 100);
+
+    const wasMuted = this.isMuted;
+    this.isMuted = clamped === 0;
+    this.updateMuteButtonUI();
+
+    if (this.isMuted) {
+      SpeechService.stop();
+    } else if (wasMuted && this.isVideoPlaying) {
+      this.syncSpeechToCurrentScene();
+    }
+  }
+
+  public toggleMute(): void {
+    if (this.isMuted) {
+      const restore = this.lastNonZeroVolume > 0 ? this.lastNonZeroVolume : 100;
+      this.setVolumePercent(restore);
+    } else {
+      if (this.volumePercent > 0) {
+        this.lastNonZeroVolume = this.volumePercent;
+      }
+      this.setVolumePercent(0);
+    }
+  }
+
+  private updateMuteButtonUI(): void {
+    if (!this.videoMuteBtn) return;
+    this.videoMuteBtn.classList.toggle('active', this.isMuted);
+    this.videoMuteBtn.title = this.isMuted ? 'Unmute (m)' : 'Mute (m)';
+    this.videoMuteBtn.innerHTML = this.isMuted
+      ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><line x1="23" y1="9" x2="17" y2="15" /><line x1="17" y1="9" x2="23" y2="15" /></svg>`
+      : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" /></svg>`;
+  }
+
+  public toggleSubtitles(): void {
+    this.subtitlesEnabled = !this.subtitlesEnabled;
+    if (!this.subtitlesEnabled) {
+      this.videoSubtitles?.classList.add('hidden');
+      this.flashBezel('Captions Off');
+    } else {
+      this.updateSubtitles();
+      this.flashBezel('Captions On');
+    }
+  }
+
+  public flashBezel(text: string): void {
+    if (!this.youtubeBezelEl) return;
+    this.youtubeBezelEl.textContent = text;
+    this.youtubeBezelEl.classList.add('show');
+    if (this.bezelTimer) {
+      clearTimeout(this.bezelTimer);
+    }
+    this.bezelTimer = setTimeout(() => {
+      this.youtubeBezelEl?.classList.remove('show');
+      this.bezelTimer = null;
+    }, 650);
+  }
+
   private updateSubtitles(): void {
+    if (!this.subtitlesEnabled) {
+      this.videoSubtitles?.classList.add('hidden');
+      return;
+    }
     const step = this.currentSteps[this.currentStepIndex];
     if (!step) {
       if (this.videoSubtitles) this.videoSubtitles.classList.add('hidden');

@@ -4,6 +4,7 @@ import { ScreenTeachView } from '../src/views/ScreenTeachView';
 import { BlackboardView } from '../src/views/BlackboardView';
 import { RoughRenderer } from '../src/renderer-rough';
 import { ExportService } from '../src/services/export';
+import { SpeechService } from '../src/services/speech';
 
 describe('Views and Navigation', () => {
   beforeEach(() => {
@@ -27,6 +28,11 @@ describe('Views and Navigation', () => {
       </div>
       <div id="vizOverlay" class="visualization-overlay">
         <canvas id="vizCanvas"></canvas>
+        <div id="vizYoutubeBezel" class="viz-youtube-bezel"></div>
+        <div id="videoSubtitles" class="video-subtitles"><span id="videoSubtitlesText"></span></div>
+        <button id="videoSpeedBtn">1x</button>
+        <button id="videoMuteBtn"></button>
+        <input id="videoVolumeSlider" type="range" min="0" max="100" value="100" />
         <button id="vizRenderModeBtn"><span id="vizRenderModeLabel">🎨 Chalkboard</span></button>
         <button id="vizPresentation"></button>
         <button id="vizClose"></button>
@@ -382,6 +388,72 @@ describe('Views and Navigation', () => {
     // Mute toggle
     bbView.toggleMute();
     bbView.toggleMute();
+
+    bbView.close();
+  });
+
+  it('BlackboardView supports YouTube-style click-to-pause, sound bar, and keyboard shortcuts', async () => {
+    const bbView = new BlackboardView();
+    const steps = [
+      { step: 1, title: 'Scene 1', explanation: 'First explanation.' },
+      { step: 2, title: 'Scene 2', explanation: 'Second explanation.' },
+    ];
+    await bbView.open(steps);
+
+    const canvas = document.getElementById('vizCanvas') as HTMLCanvasElement;
+    const bezel = document.getElementById('vizYoutubeBezel') as HTMLElement;
+    const slider = document.getElementById('videoVolumeSlider') as HTMLInputElement;
+    const subtitles = document.getElementById('videoSubtitles') as HTMLElement;
+
+    // Click on canvas toggles play -> pause with bezel feedback
+    canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 100, clientY: 100, button: 0 }));
+    canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: 101, clientY: 101, button: 0 }));
+    expect(bezel.textContent).toBe('⏸ Pause');
+
+    // 'k' key resumes playback
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k' }));
+    expect(bezel.textContent).toBe('▶ Play');
+
+    // 'l' seeks +10s (clamped to total duration), 'j' seeks -10s
+    const expectedL = Math.min(10, bbView.getVideoTotalDuration());
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l' }));
+    expect(bbView.getVideoCurrentTime()).toBe(expectedL);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j' }));
+    expect(bbView.getVideoCurrentTime()).toBe(0);
+
+    // Sound bar slider adjusts SpeechService volume
+    slider.value = '40';
+    slider.dispatchEvent(new Event('input'));
+    expect(SpeechService.getVolume()).toBeCloseTo(0.4, 2);
+
+    // 'm' mutes and restores previous volume
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+    expect(SpeechService.getVolume()).toBe(0);
+    expect(bezel.textContent).toBe('🔇 Muted');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }));
+    expect(SpeechService.getVolume()).toBeCloseTo(0.4, 2);
+
+    // ArrowUp / ArrowDown adjust volume +/-10%
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    expect(SpeechService.getVolume()).toBeCloseTo(0.5, 2);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    expect(SpeechService.getVolume()).toBeCloseTo(0.4, 2);
+
+    // '<' / '>' adjust playback speed
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '>' }));
+    expect(bbView.getPlaybackSpeed()).toBe(1.25);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '<' }));
+    expect(bbView.getPlaybackSpeed()).toBe(1.0);
+
+    // 'c' toggles subtitles
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+    expect(subtitles.classList.contains('hidden')).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+    expect(subtitles.classList.contains('hidden')).toBe(false);
+
+    // '5' jumps to 50% of total duration
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '5' }));
+    expect(bbView.getVideoCurrentTime()).toBeCloseTo(bbView.getVideoTotalDuration() * 0.5, 1);
 
     bbView.close();
   });
