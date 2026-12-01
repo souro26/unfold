@@ -375,23 +375,6 @@ describe('End-to-End UI & QA Test Suite', () => {
       bbView.close();
     });
 
-    it('presentation mode toggles via F5 and handles Esc to exit cleanly', async () => {
-      const bbView = new BlackboardView();
-      await bbView.open([{ step: 1, title: 'Pres Step', explanation: 'Pres details' }]);
-
-      expect(bbView.isPresentationMode()).toBe(false);
-
-      // Press F5 to enter
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F5' }));
-      expect(bbView.isPresentationMode()).toBe(true);
-
-      // Press Esc to exit
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      expect(bbView.isPresentationMode()).toBe(false);
-
-      bbView.close();
-    });
-
     it('handles mouse/trackpad wheel gestures for pinch-zoom and pan', async () => {
       const bbView = new BlackboardView();
       await bbView.open([{ step: 1, title: 'Zoom Test', explanation: 'Testing canvas zoom' }]);

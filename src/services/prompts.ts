@@ -123,9 +123,12 @@ Output a valid \`\`\`json block at the end with:
     * "arrow": { "id", "type": "arrow", "color", "strokeWidth", "start": {"x", "y"}, "end": {"x", "y"}, "text"? }
     * "path": { "id", "type": "path", "color", "strokeWidth", "start": {"x", "y"}, "d": "SVG path string", "text"? }
     * "text": { "id", "type": "text", "color", "start": {"x", "y"}, "text": "Label string" }
+    * "axes": { "id", "type": "axes", "color", "start": {"x", "y"}, "width", "height", "xMin", "xMax", "yMin", "yMax", "showLabels"? }
+    * "plot": { "id", "type": "plot", "color", "strokeWidth", "start": {"x", "y"}, "width", "height", "expr": "sin(x)"|"x^2", "xMin", "xMax", "yMin", "yMax", "animateTangent"?: {"tMin", "tMax", "speed"} }
+    * "morph": { "id", "type": "morph", "color", "strokeWidth", "fromPoints": [{"x","y"}], "toPoints": [{"x","y"}] }
     Optional continuous 60fps video motion keyframe on ANY element ("animate"):
     * "animate": { "motion": "orbit" | "slide" | "rotate" | "pulse" | "float", "dx"?: number, "dy"?: number, "orbitCenter"?: {"x", "y"}, "orbitRadius"?: number, "angleDeg"?: number, "speed"?: number }
-    Use "animate" on moving points, rotating tangent lines, sliding secants, pulsing vectors, and active nodes so the lesson plays like a real-time 60fps Manim/3Blue1Brown animated video!
+    Use "axes", "plot" (with "animateTangent" for calculus/derivatives), "morph", and "animate" so the lesson plays like a real-time 60fps 3Blue1Brown/Manim animated video!
 
 BLACKBOARD ELEMENT POINTING:
 You can highlight a specific element on the blackboard by appending [FOCUS:element_id:short label] at the end of your response (matching an "id" from your JSON elements).

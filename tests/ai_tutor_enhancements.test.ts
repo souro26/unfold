@@ -10,7 +10,7 @@ import {
 import { ScreenChangeDetector, RepetitionFilter } from '../src/services/ScreenChangeDetector';
 import { SessionMemory } from '../src/services/SessionMemory';
 import { CallManager, isEndCallCommand } from '../src/services/CallManager';
-import { MotionVectorRenderer } from '../src/renderer-motion';
+import { MotionVectorRenderer, safeEvalMathExpr } from '../src/renderer-motion';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -200,7 +200,15 @@ describe('AI-Tutor adaptations', () => {
     for (const html of [indexHtml, overlayHtml]) {
       expect(html).not.toContain('videoReplayBtn');
       expect(html).not.toContain('videoSceneIndicator');
+      expect(html).not.toContain('vizInspectBtn');
+      expect(html).not.toContain('vizRenderModeBtn');
+      expect(html).not.toContain('vizPresentation');
+      expect(html).not.toContain('presentationHud');
       expect(html).toContain('videoDownloadBtn');
     }
+
+    expect(safeEvalMathExpr('x^2 + 2*x + 1', 3)).toBe(16);
+    expect(safeEvalMathExpr('sin(pi / 2)', 0)).toBeCloseTo(1, 5);
+    expect(safeEvalMathExpr('sqrt(16) - abs(-3)', 0)).toBe(1);
   });
 });

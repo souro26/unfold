@@ -165,32 +165,6 @@ describe('Views and Navigation', () => {
     expect(bbView.isOpen()).toBe(false);
   });
 
-  it('BlackboardView enters and exits Presentation Mode cleanly', async () => {
-    const bbView = new BlackboardView();
-    const steps = [
-      { step: 1, title: 'Architecture Overview', explanation: 'Node topologies' },
-      { step: 2, title: 'State Replication', explanation: 'Log consensus' },
-    ];
-
-    await bbView.open(steps);
-    expect(bbView.isPresentationMode()).toBe(false);
-
-    // Enter presentation mode
-    bbView.enterPresentationMode();
-    expect(bbView.isPresentationMode()).toBe(true);
-    expect(document.getElementById('vizOverlay')?.classList.contains('presentation-mode')).toBe(true);
-    expect(document.getElementById('hudStepBadge')?.textContent).toContain('Step 1 of 2');
-
-    // Next step in presentation
-    bbView.nextStep();
-    expect(document.getElementById('hudStepBadge')?.textContent).toContain('Step 2 of 2');
-
-    // Exit presentation mode
-    bbView.exitPresentationMode();
-    expect(bbView.isPresentationMode()).toBe(false);
-    expect(document.getElementById('vizOverlay')?.classList.contains('presentation-mode')).toBe(false);
-  });
-
   it('BlackboardView exportDiagram triggers ExportService download for all supported formats', async () => {
     const bbView = new BlackboardView();
     const steps = [
@@ -253,25 +227,9 @@ describe('Views and Navigation', () => {
     });
   });
 
-  it('BlackboardView toggles between Motion Graphics, Chalkboard, and Precision render engines', async () => {
+  it('BlackboardView defaults to the Motion Graphics video engine', async () => {
     const bbView = new BlackboardView();
     expect(bbView.getRenderEngine()).toBe('motion');
-
-    // Toggle via method: motion -> rough
-    bbView.toggleRenderEngine();
-    expect(bbView.getRenderEngine()).toBe('rough');
-    expect(document.getElementById('vizRenderModeLabel')?.textContent).toBe('🎨 Chalkboard');
-
-    // Toggle via method: rough -> skia
-    bbView.toggleRenderEngine();
-    expect(bbView.getRenderEngine()).toBe('skia');
-    expect(document.getElementById('vizRenderModeLabel')?.textContent).toBe('📐 Precision');
-
-    // Toggle via UI button click: skia -> motion
-    const toggleBtn = document.getElementById('vizRenderModeBtn');
-    toggleBtn?.click();
-    expect(bbView.getRenderEngine()).toBe('motion');
-    expect(document.getElementById('vizRenderModeLabel')?.textContent).toBe('🎬 Motion Video');
   });
 
   it('RoughRenderer handles step rendering, SVG paths, shapes, and progressive animation safely', () => {

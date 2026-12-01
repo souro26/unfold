@@ -1,4 +1,16 @@
-export type DrawingTool = 'select' | 'pen' | 'line' | 'rect' | 'circle' | 'arrow' | 'text' | 'eraser' | 'path';
+export type DrawingTool =
+  | 'select'
+  | 'pen'
+  | 'line'
+  | 'rect'
+  | 'circle'
+  | 'arrow'
+  | 'text'
+  | 'eraser'
+  | 'path'
+  | 'axes'
+  | 'plot'
+  | 'morph';
 
 export interface Point {
   x: number;
@@ -35,6 +47,16 @@ export interface DrawingElement {
   fillStyle?: 'hachure' | 'solid' | 'zigzag' | 'cross-hatch' | 'dots' | 'dashed';
   roughness?: number;
   animate?: ElementAnimation;
+  // Manim-style mathematical primitives
+  expr?: string;
+  xMin?: number;
+  xMax?: number;
+  yMin?: number;
+  yMax?: number;
+  showLabels?: boolean;
+  animateTangent?: { tMin?: number; tMax?: number; speed?: number };
+  fromPoints?: Point[];
+  toPoints?: Point[];
 }
 
 export interface DeepReasoningMetadata {

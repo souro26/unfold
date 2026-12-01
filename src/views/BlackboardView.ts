@@ -23,7 +23,6 @@ export class BlackboardView {
   private agentToggleBtn: HTMLButtonElement | null = null;
   private closeBtn: HTMLButtonElement;
   private fullscreenBtn: HTMLButtonElement;
-  private presentationBtn: HTMLButtonElement;
   private stepPrevBtn: HTMLButtonElement;
   private stepNextBtn: HTMLButtonElement;
   private stepPlayBtn: HTMLButtonElement;
@@ -32,11 +31,9 @@ export class BlackboardView {
   private titleEl: HTMLElement;
   private descEl: HTMLElement;
 
-  // Render Engine (MotionVectorRenderer primary, Rough.js chalkboard & Skia secondary)
+  // Render Engine (MotionVectorRenderer primary 60fps Manim-style engine)
   private motionRenderer: MotionVectorRenderer;
   private roughRenderer: RoughRenderer;
-  private renderModeBtn: HTMLButtonElement | null = null;
-  private renderModeLabel: HTMLElement | null = null;
   private renderEngine: 'motion' | 'rough' | 'skia' = 'motion';
 
   // Video Stream Player Elements
@@ -81,39 +78,8 @@ export class BlackboardView {
   private exportPlantUMLBtn: HTMLElement | null;
   private exportManimBtn: HTMLElement | null;
 
-  // Presentation HUD elements
-  private hudPrevBtn: HTMLButtonElement;
-  private hudNextBtn: HTMLButtonElement;
-  private hudPlayBtn: HTMLButtonElement;
-  private hudExitBtn: HTMLButtonElement;
-  private hudStepBadge: HTMLElement;
-  private hudInspectBtn: HTMLButtonElement | null = null;
-
-  // Inspector elements
-  private inspectBtn: HTMLButtonElement | null = null;
-  private inspectDrawer: HTMLElement | null = null;
-  private inspectCloseBtn: HTMLButtonElement | null = null;
-  private inspectTabReasoningBtn: HTMLButtonElement | null = null;
-  private inspectTabElementsBtn: HTMLButtonElement | null = null;
-  private inspectTabRawBtn: HTMLButtonElement | null = null;
-  private inspectPaneReasoning: HTMLElement | null = null;
-  private inspectPaneElements: HTMLElement | null = null;
-  private inspectPaneRaw: HTMLElement | null = null;
-  private inspectReasoningPedagogy: HTMLElement | null = null;
-  private inspectReasoningSpatial: HTMLElement | null = null;
-  private inspectElemCount: HTMLElement | null = null;
-  private inspectCurrentStepTitle: HTMLElement | null = null;
-  private inspectElementsList: HTMLElement | null = null;
-  private inspectRawJsonText: HTMLElement | null = null;
-  private inspectCopyJsonBtn: HTMLButtonElement | null = null;
-
-  // Reasoning & raw blueprint cache
-  private currentReasoning?: any;
-  private currentRawJson?: string;
-
   private currentSteps: BlackboardStep[] = [];
   private currentStepIndex: number = 0;
-  private isPresentation: boolean = false;
   private playTimer: ReturnType<typeof setTimeout> | null = null;
   private skiaRenderer: SkiaRenderer;
   private pointerOverlay: PointerOverlay = new PointerOverlay();
@@ -149,7 +115,6 @@ export class BlackboardView {
     this.agentToggleBtn = document.getElementById('vizAgentToggleBtn') as HTMLButtonElement | null;
     this.closeBtn = document.getElementById('vizClose') as HTMLButtonElement;
     this.fullscreenBtn = document.getElementById('vizFullscreen') as HTMLButtonElement;
-    this.presentationBtn = document.getElementById('vizPresentation') as HTMLButtonElement;
     this.stepPrevBtn = document.getElementById('stepPrev') as HTMLButtonElement;
     this.stepNextBtn = document.getElementById('stepNext') as HTMLButtonElement;
     this.stepPlayBtn = document.getElementById('stepPlay') as HTMLButtonElement;
@@ -182,36 +147,6 @@ export class BlackboardView {
     this.exportExcalidrawBtn = document.getElementById('exportExcalidraw');
     this.exportPlantUMLBtn = document.getElementById('exportPlantUML');
     this.exportManimBtn = document.getElementById('exportManim');
-
-    // Presentation HUD
-    this.hudPrevBtn = document.getElementById('hudPrev') as HTMLButtonElement;
-    this.hudNextBtn = document.getElementById('hudNext') as HTMLButtonElement;
-    this.hudPlayBtn = document.getElementById('hudPlay') as HTMLButtonElement;
-    this.hudExitBtn = document.getElementById('hudExit') as HTMLButtonElement;
-    this.hudStepBadge = document.getElementById('hudStepBadge') as HTMLElement;
-    this.hudInspectBtn = document.getElementById('hudInspect') as HTMLButtonElement | null;
-
-    // Inspector elements
-    this.inspectBtn = document.getElementById('vizInspectBtn') as HTMLButtonElement | null;
-    this.inspectDrawer = document.getElementById('vizInspectDrawer');
-    this.inspectCloseBtn = document.getElementById('vizInspectCloseBtn') as HTMLButtonElement | null;
-    this.inspectTabReasoningBtn = document.getElementById('inspectTabReasoningBtn') as HTMLButtonElement | null;
-    this.inspectTabElementsBtn = document.getElementById('inspectTabElementsBtn') as HTMLButtonElement | null;
-    this.inspectTabRawBtn = document.getElementById('inspectTabRawBtn') as HTMLButtonElement | null;
-    this.inspectPaneReasoning = document.getElementById('inspectPaneReasoning');
-    this.inspectPaneElements = document.getElementById('inspectPaneElements');
-    this.inspectPaneRaw = document.getElementById('inspectPaneRaw');
-    this.inspectReasoningPedagogy = document.getElementById('inspectReasoningPedagogy');
-    this.inspectReasoningSpatial = document.getElementById('inspectReasoningSpatial');
-    this.inspectElemCount = document.getElementById('inspectElemCount');
-    this.inspectCurrentStepTitle = document.getElementById('inspectCurrentStepTitle');
-    this.inspectElementsList = document.getElementById('inspectElementsList');
-    this.inspectRawJsonText = document.getElementById('inspectRawJsonText');
-    this.inspectCopyJsonBtn = document.getElementById('inspectCopyJsonBtn') as HTMLButtonElement | null;
-
-    // Render mode toggle button
-    this.renderModeBtn = document.getElementById('vizRenderModeBtn') as HTMLButtonElement | null;
-    this.renderModeLabel = document.getElementById('vizRenderModeLabel');
 
     if (this.canvasEl) {
       this.ctx = this.canvasEl.getContext('2d');
@@ -251,7 +186,6 @@ export class BlackboardView {
   }
 
   private bindEvents(): void {
-    this.renderModeBtn?.addEventListener('click', () => this.toggleRenderEngine());
     this.emptyStateEl?.querySelectorAll<HTMLButtonElement>('.viz-topic-chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         const topic = chip.dataset.topic;
@@ -276,7 +210,6 @@ export class BlackboardView {
       }
     });
     this.fullscreenBtn?.addEventListener('click', () => this.toggleFullscreen());
-    this.presentationBtn?.addEventListener('click', () => this.togglePresentationMode());
     this.stepPrevBtn?.addEventListener('click', () => this.prevStep());
     this.stepNextBtn?.addEventListener('click', () => this.nextStep());
     this.stepPlayBtn?.addEventListener('click', () => this.toggleAutoplay());
@@ -324,37 +257,11 @@ export class BlackboardView {
     this.exportPlantUMLBtn?.addEventListener('click', () => this.exportDiagram('plantuml'));
     this.exportManimBtn?.addEventListener('click', () => this.exportDiagram('manim'));
 
-    // Presentation HUD events
-    this.hudPrevBtn?.addEventListener('click', () => this.prevStep());
-    this.hudNextBtn?.addEventListener('click', () => this.nextStep());
-    this.hudPlayBtn?.addEventListener('click', () => this.toggleAutoplay());
-    this.hudInspectBtn?.addEventListener('click', () => this.toggleInspectDrawer());
-    this.hudExitBtn?.addEventListener('click', () => this.exitPresentationMode());
-
-    // Blueprint & Reasoning Inspector events
-    this.inspectBtn?.addEventListener('click', () => this.toggleInspectDrawer());
-    this.inspectCloseBtn?.addEventListener('click', () => this.closeInspectDrawer());
-    this.inspectTabReasoningBtn?.addEventListener('click', () => this.switchInspectTab('reasoning'));
-    this.inspectTabElementsBtn?.addEventListener('click', () => this.switchInspectTab('elements'));
-    this.inspectTabRawBtn?.addEventListener('click', () => this.switchInspectTab('raw'));
-    this.inspectCopyJsonBtn?.addEventListener('click', () => {
-      const code = this.inspectRawJsonText?.textContent || '';
-      if (code) {
-        navigator.clipboard.writeText(code);
-        if (this.inspectCopyJsonBtn) {
-          this.inspectCopyJsonBtn.textContent = 'Copied!';
-          setTimeout(() => {
-            if (this.inspectCopyJsonBtn) this.inspectCopyJsonBtn.textContent = 'Copy JSON';
-          }, 2000);
-        }
-      }
-    });
-
     window.addEventListener('resize', () => {
       if (this.isOpen()) this.resizeCanvas();
     });
 
-    // Keyboard navigation in blackboard / presentation mode
+    // Keyboard navigation in blackboard video mode
     document.addEventListener('keydown', (e) => {
       if (!this.isOpen()) return;
 
@@ -364,47 +271,21 @@ export class BlackboardView {
         targetTag === 'TEXTAREA' ||
         targetTag === 'SELECT' ||
         (e.target as HTMLElement)?.isContentEditable;
-      // Allow volume slider to still receive arrow keys natively unless not focused on range
       if (isTyping) {
-        if (e.key === 'Escape' && this.isPresentation) {
-          e.preventDefault();
-          this.exitPresentationMode();
-        }
         return;
       }
 
-      if (e.key === 'F5' || ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey)) {
+      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
-        if (e.key === 'F5') {
-          this.togglePresentationMode();
-        } else {
-          this.toggleFullscreen();
-        }
-        return;
-      }
-
-      if (e.key === 'Escape' && this.isPresentation) {
-        e.preventDefault();
-        this.exitPresentationMode();
-        return;
-      }
-
-      // 'i' or 'I' toggles the inspector drawer
-      if (e.key === 'i' || e.key === 'I') {
-        e.preventDefault();
-        this.toggleInspectDrawer();
+        this.toggleFullscreen();
         return;
       }
 
       // Space or 'k' toggles video playback (YouTube)
       if (e.key === ' ' || e.code === 'Space' || e.key === 'k' || e.key === 'K') {
         e.preventDefault();
-        if (this.isPresentation) {
-          this.nextStep();
-        } else {
-          this.toggleVideoPlayback();
-          this.flashBezel(this.isVideoPlaying ? '▶ Play' : '⏸ Pause');
-        }
+        this.toggleVideoPlayback();
+        this.flashBezel(this.isVideoPlaying ? '▶ Play' : '⏸ Pause');
         return;
       }
 
@@ -438,22 +319,14 @@ export class BlackboardView {
       }
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        if (this.isPresentation) {
-          this.nextStep();
-        } else {
-          this.seekToTime(Math.min(this.videoTotalDuration, this.videoCurrentTime + 5));
-          this.flashBezel('⏩ +5s');
-        }
+        this.seekToTime(Math.min(this.videoTotalDuration, this.videoCurrentTime + 5));
+        this.flashBezel('⏩ +5s');
         return;
       }
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        if (this.isPresentation) {
-          this.prevStep();
-        } else {
-          this.seekToTime(Math.max(0, this.videoCurrentTime - 5));
-          this.flashBezel('⏪ -5s');
-        }
+        this.seekToTime(Math.max(0, this.videoCurrentTime - 5));
+        this.flashBezel('⏪ -5s');
         return;
       }
 
@@ -658,40 +531,14 @@ export class BlackboardView {
     this.drawCanvas();
   }
 
-  public toggleRenderEngine(): void {
-    if (this.renderEngine === 'motion') {
-      this.setRenderEngine('rough');
-    } else if (this.renderEngine === 'rough') {
-      this.setRenderEngine('skia');
-    } else {
-      this.setRenderEngine('motion');
-    }
-  }
-
-  public setRenderEngine(engine: 'motion' | 'rough' | 'skia'): void {
-    this.renderEngine = engine;
-    if (this.renderModeLabel) {
-      if (engine === 'motion') {
-        this.renderModeLabel.textContent = '🎬 Motion Video';
-      } else if (engine === 'rough') {
-        this.renderModeLabel.textContent = '🎨 Chalkboard';
-      } else {
-        this.renderModeLabel.textContent = '📐 Precision';
-      }
-    }
-    this.drawCanvas();
-  }
-
   public getRenderEngine(): 'motion' | 'rough' | 'skia' {
     return this.renderEngine;
   }
 
-  public async open(steps: BlackboardStep[], reasoning?: any, rawJson?: string): Promise<void> {
+  public async open(steps: BlackboardStep[], _reasoning?: any, _rawJson?: string): Promise<void> {
     this.currentSteps = steps;
     this.currentStepIndex = 0;
     this.videoCurrentTime = 0;
-    this.currentReasoning = reasoning;
-    this.currentRawJson = rawJson;
     this.calculateVideoTimeline();
 
     // 1. Reveal overlay in DOM first
@@ -729,8 +576,6 @@ export class BlackboardView {
     this.stopVideoClock();
     SpeechService.stop();
     this.videoStreamBar?.classList.add('hidden');
-    this.exitPresentationMode();
-    this.closeInspectDrawer();
     this.motionRenderer.stopAnimation();
     this.roughRenderer.stopAnimation();
     this.skiaRenderer.destroy();
@@ -739,36 +584,6 @@ export class BlackboardView {
 
   public isOpen(): boolean {
     return this.overlayEl?.classList.contains('visible') || false;
-  }
-
-  public isPresentationMode(): boolean {
-    return this.isPresentation;
-  }
-
-  public togglePresentationMode(): void {
-    if (this.isPresentation) {
-      this.exitPresentationMode();
-    } else {
-      this.enterPresentationMode();
-    }
-  }
-
-  public enterPresentationMode(): void {
-    this.isPresentation = true;
-    this.overlayEl?.classList.add('presentation-mode');
-    this.presentationBtn?.classList.add('active');
-    this.resizeCanvas();
-    this.renderCurrentStep();
-  }
-
-  public exitPresentationMode(): void {
-    this.isPresentation = false;
-    this.overlayEl?.classList.remove('presentation-mode');
-    this.presentationBtn?.classList.remove('active');
-    if (this.isOpen()) {
-      this.resizeCanvas();
-      this.renderCurrentStep();
-    }
   }
 
   public resizeCanvas(): void {
@@ -951,11 +766,8 @@ export class BlackboardView {
       if (this.titleEl) this.titleEl.textContent = 'Blackboard';
       if (this.descEl) this.descEl.textContent = 'Ask what you want to learn in the AI Agent panel, or sketch ideas on the canvas.';
       if (this.stepIndicator) this.stepIndicator.textContent = 'Blank Canvas';
-      if (this.hudStepBadge) this.hudStepBadge.textContent = 'Blackboard: Blank Canvas';
       if (this.stepPrevBtn) this.stepPrevBtn.disabled = true;
       if (this.stepNextBtn) this.stepNextBtn.disabled = true;
-      if (this.hudPrevBtn) this.hudPrevBtn.disabled = true;
-      if (this.hudNextBtn) this.hudNextBtn.disabled = true;
       if (this.videoSubtitles) this.videoSubtitles.classList.add('hidden');
       this.drawCanvas();
       return;
@@ -966,7 +778,6 @@ export class BlackboardView {
     if (this.titleEl) this.titleEl.textContent = step.title;
     if (this.descEl) this.descEl.textContent = step.explanation;
     if (this.stepIndicator) this.stepIndicator.textContent = stepLabel;
-    if (this.hudStepBadge) this.hudStepBadge.textContent = `${stepLabel}: ${step.title}`;
     this.updateSubtitles();
     this.updateVideoTimelineUI();
 
@@ -975,11 +786,8 @@ export class BlackboardView {
 
     if (this.stepPrevBtn) this.stepPrevBtn.disabled = isFirst;
     if (this.stepNextBtn) this.stepNextBtn.disabled = isLast;
-    if (this.hudPrevBtn) this.hudPrevBtn.disabled = isFirst;
-    if (this.hudNextBtn) this.hudNextBtn.disabled = isLast;
 
     PluginManager.getInstance().notifyStepRender(step);
-    this.updateInspectDrawer();
 
     const accumulatedStep = this.getAccumulatedStep(this.currentStepIndex);
 
@@ -1310,7 +1118,6 @@ export class BlackboardView {
     if (this.stepPlayBtn) {
       this.stepPlayBtn.textContent = playing ? 'Pause' : 'Autoplay';
     }
-    this.updateHudPlayIcon(playing);
   }
 
   private startVideoClock(): void {
@@ -1354,7 +1161,11 @@ export class BlackboardView {
 
       if (this.renderEngine === 'motion' && this.motionRenderer.isAvailable()) {
         const accumulated = this.getAccumulatedStep(this.currentStepIndex);
-        if (accumulated.elements?.some((el) => !!el.animate)) {
+        if (
+          accumulated.elements?.some(
+            (el) => !!el.animate || !!el.animateTangent || el.type === 'morph'
+          )
+        ) {
           this.motionRenderer.renderFrameAtTime(accumulated, this.videoCurrentTime, this.viewport, 1.0);
         }
       }
@@ -1676,17 +1487,6 @@ export class BlackboardView {
     this.toggleVideoPlayback();
   }
 
-  private updateHudPlayIcon(isPlaying: boolean): void {
-    const icon = document.getElementById('hudPlayIcon');
-    if (icon) {
-      if (isPlaying) {
-        icon.innerHTML = '<rect x="6" y="4" width="4" height="16" fill="currentColor"/><rect x="14" y="4" width="4" height="16" fill="currentColor"/>';
-      } else {
-        icon.innerHTML = '<polygon points="5 3 19 12 5 21 5 3" fill="currentColor"/>';
-      }
-    }
-  }
-
   public getPlaybackSpeed(): number {
     return this.playbackSpeed;
   }
@@ -1732,123 +1532,6 @@ export class BlackboardView {
       this.overlayEl?.requestFullscreen().catch(() => {});
     } else {
       document.exitFullscreen().catch(() => {});
-    }
-  }
-
-  // ── Blueprint & Reasoning Inspector Methods ───────────────────
-  public toggleInspectDrawer(): void {
-    if (this.inspectDrawer?.classList.contains('hidden')) {
-      this.openInspectDrawer();
-    } else {
-      this.closeInspectDrawer();
-    }
-  }
-
-  public openInspectDrawer(): void {
-    this.inspectDrawer?.classList.remove('hidden');
-    this.inspectBtn?.classList.add('active');
-    this.updateInspectDrawer();
-  }
-
-  public closeInspectDrawer(): void {
-    this.inspectDrawer?.classList.add('hidden');
-    this.inspectBtn?.classList.remove('active');
-  }
-
-  public switchInspectTab(tab: 'reasoning' | 'elements' | 'raw'): void {
-    this.inspectTabReasoningBtn?.classList.toggle('active', tab === 'reasoning');
-    this.inspectTabElementsBtn?.classList.toggle('active', tab === 'elements');
-    this.inspectTabRawBtn?.classList.toggle('active', tab === 'raw');
-
-    this.inspectPaneReasoning?.classList.toggle('active', tab === 'reasoning');
-    this.inspectPaneElements?.classList.toggle('active', tab === 'elements');
-    this.inspectPaneRaw?.classList.toggle('active', tab === 'raw');
-  }
-
-  public updateInspectDrawer(): void {
-    if (!this.inspectDrawer || this.inspectDrawer.classList.contains('hidden')) return;
-
-    const currentStep = this.currentSteps[this.currentStepIndex];
-
-    // 1. Update Reasoning Pane
-    let pedagogyText = '';
-    let spatialText = '';
-
-    if (this.currentReasoning) {
-      if (typeof this.currentReasoning === 'object') {
-        pedagogyText = this.currentReasoning.pedagogicalStrategy || this.currentReasoning.pedagogy || this.currentReasoning.mentalModel || '';
-        spatialText = this.currentReasoning.spatialArchitecture || this.currentReasoning.spatial_layout || '';
-      } else if (typeof this.currentReasoning === 'string') {
-        pedagogyText = this.currentReasoning;
-      }
-    }
-
-    if (!pedagogyText && currentStep) {
-      pedagogyText = `Target Concept: ${currentStep.title}\n\n• Core Mental Model: Visualizing the step-by-step evolution of ${currentStep.title} with explicit semantic primitives.\n• Pedagogical Strategy: Step ${this.currentStepIndex + 1} of ${this.currentSteps.length} isolates key interactions before introducing secondary properties.\n• Spoken Explanation Script: "${currentStep.explanation}"`;
-    }
-
-    if (!spatialText && currentStep) {
-      spatialText = `• Coordinate Frame: Canvas viewport scaled to fit 850x520 bounding area.\n• Visual Primitives: ${currentStep.elements?.length || 0} distinct vector elements on current slide.\n• Focus Center: Balanced geometry centered around (480, 260) with high-contrast color highlights.`;
-    }
-
-    if (this.inspectReasoningPedagogy) {
-      this.inspectReasoningPedagogy.textContent = pedagogyText || 'No pedagogical metadata available.';
-    }
-    if (this.inspectReasoningSpatial) {
-      this.inspectReasoningSpatial.textContent = spatialText || 'No spatial layout metadata available.';
-    }
-
-    // 2. Update Elements Pane
-    const elements = currentStep?.elements || [];
-    if (this.inspectElemCount) {
-      this.inspectElemCount.textContent = `${elements.length}`;
-    }
-    if (this.inspectCurrentStepTitle) {
-      this.inspectCurrentStepTitle.textContent = currentStep ? `Step ${this.currentStepIndex + 1}: ${currentStep.title}` : 'No active step';
-    }
-
-    if (this.inspectElementsList) {
-      if (elements.length === 0) {
-        this.inspectElementsList.innerHTML = `<div style="font-size:12px;color:#888;padding:12px 0;">No visual elements on this step.</div>`;
-      } else {
-        this.inspectElementsList.innerHTML = elements.map((el, i) => {
-          let coords = '';
-          if (el.start) coords += `start: (${Math.round(el.start.x)}, ${Math.round(el.start.y)})`;
-          if (el.end) coords += ` → end: (${Math.round(el.end.x)}, ${Math.round(el.end.y)})`;
-          if (el.radius) coords += ` | r: ${Math.round(el.radius)}px`;
-          if (el.width && el.height) coords += ` | ${Math.round(el.width)}×${Math.round(el.height)}px`;
-          if (el.text) coords += ` | text: "${el.text}"`;
-
-          return `
-            <div class="inspect-element-card">
-              <div class="inspect-element-top">
-                <span class="inspect-element-type">${i + 1}. ${el.type}</span>
-                <span class="inspect-element-color">
-                  <span class="inspect-color-swatch" style="background:${el.color};"></span>
-                  ${el.color}
-                </span>
-              </div>
-              <div class="inspect-element-coords">${coords}</div>
-            </div>
-          `;
-        }).join('');
-      }
-    }
-
-    // 3. Update Raw JSON Pane
-    if (this.inspectRawJsonText) {
-      if (this.currentRawJson) {
-        this.inspectRawJsonText.textContent = this.currentRawJson;
-      } else {
-        const payload = {
-          reasoning: this.currentReasoning || {
-            pedagogicalStrategy: pedagogyText,
-            spatialArchitecture: spatialText,
-          },
-          steps: this.currentSteps,
-        };
-        this.inspectRawJsonText.textContent = JSON.stringify(payload, null, 2);
-      }
     }
   }
 

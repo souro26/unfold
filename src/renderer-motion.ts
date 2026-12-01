@@ -2,6 +2,101 @@
 import { BlackboardStep, DrawingElement } from './types';
 import { PluginManager } from './services/PluginManager';
 
+/**
+ * CSP-safe recursive-descent math expression evaluator (supports +, -, *, /, ^,
+ * parentheses, x, t, pi, e, sin, cos, tan, sqrt, abs, exp, ln, log).
+ */
+export function safeEvalMathExpr(expr: string, xValue: number): number {
+  const s = expr.replace(/\s+/g, '');
+  let pos = 0;
+
+  const parseExpr = (): number => {
+    let left = parseTerm();
+    while (pos < s.length && (s[pos] === '+' || s[pos] === '-')) {
+      const op = s[pos++];
+      const right = parseTerm();
+      left = op === '+' ? left + right : left - right;
+    }
+    return left;
+  };
+
+  const parseTerm = (): number => {
+    let left = parsePower();
+    while (pos < s.length && (s[pos] === '*' || s[pos] === '/')) {
+      const op = s[pos++];
+      const right = parsePower();
+      left = op === '*' ? left * right : left / right;
+    }
+    return left;
+  };
+
+  const parsePower = (): number => {
+    const base = parseUnary();
+    if (pos < s.length && s[pos] === '^') {
+      pos++;
+      return Math.pow(base, parsePower());
+    }
+    return base;
+  };
+
+  const parseUnary = (): number => {
+    if (s[pos] === '-') {
+      pos++;
+      return -parseUnary();
+    }
+    if (s[pos] === '+') {
+      pos++;
+      return parseUnary();
+    }
+    return parsePrimary();
+  };
+
+  const parsePrimary = (): number => {
+    if (s[pos] === '(') {
+      pos++;
+      const val = parseExpr();
+      if (s[pos] === ')') pos++;
+      return val;
+    }
+
+    const numMatch = s.slice(pos).match(/^(?:\d+\.?\d*|\.\d+)/);
+    if (numMatch) {
+      pos += numMatch[0].length;
+      return parseFloat(numMatch[0]);
+    }
+
+    const idMatch = s.slice(pos).match(/^[a-zA-Z_]+/);
+    if (idMatch) {
+      const name = idMatch[0].toLowerCase();
+      pos += name.length;
+      if (name === 'x' || name === 't') return xValue;
+      if (name === 'pi') return Math.PI;
+      if (name === 'e') return Math.E;
+      if (s[pos] === '(') {
+        pos++;
+        const arg = parseExpr();
+        if (s[pos] === ')') pos++;
+        switch (name) {
+          case 'sin': return Math.sin(arg);
+          case 'cos': return Math.cos(arg);
+          case 'tan': return Math.tan(arg);
+          case 'sqrt': return Math.sqrt(arg);
+          case 'abs': return Math.abs(arg);
+          case 'exp': return Math.exp(arg);
+          case 'ln':
+          case 'log': return Math.log(arg);
+          default: return NaN;
+        }
+      }
+    }
+
+    return NaN;
+  };
+
+  const res = parseExpr();
+  return pos === s.length ? res : NaN;
+}
+
 export interface MotionRendererOptions {
   showGrid?: boolean;
   glowEffects?: boolean;
@@ -164,7 +259,7 @@ export class MotionVectorRenderer {
         const elemProgress = 1 - Math.pow(1 - rawElemProgress, 3);
 
         if (elemProgress > 0) {
-          this.drawMotionElement(ctx, el, elemProgress);
+          this.drawMotionElement(ctx, el, elemProgress, elapsedSec);
         }
       }
 
@@ -291,7 +386,12 @@ export class MotionVectorRenderer {
     this.animationId = requestAnimationFrame(frame);
   }
 
-  private drawMotionElement(ctx: CanvasRenderingContext2D, el: DrawingElement, progress: number): void {
+  private drawMotionElement(
+    ctx: CanvasRenderingContext2D,
+    el: DrawingElement,
+    progress: number,
+    elapsedSec: number = 0
+  ): void {
     ctx.save();
     ctx.globalAlpha = Math.min(1.0, progress * 1.25);
 
@@ -486,12 +586,208 @@ export class MotionVectorRenderer {
         break;
       }
 
+      case 'axes': {
+        this.drawAxesElement(ctx, el, color, progress);
+        break;
+      }
+
+      case 'plot': {
+        this.drawPlotElement(ctx, el, color, strokeWidth, progress, elapsedSec);
+        break;
+      }
+
+      case 'morph': {
+        this.drawMorphElement(ctx, el, color, strokeWidth, elapsedSec);
+        break;
+      }
+
       default: {
         PluginManager.getInstance().renderCustomElement(ctx, el);
         break;
       }
     }
 
+    ctx.restore();
+  }
+
+  private drawAxesElement(
+    ctx: CanvasRenderingContext2D,
+    el: DrawingElement,
+    color: string,
+    progress: number
+  ): void {
+    const cx = el.start?.x ?? 450;
+    const cy = el.start?.y ?? 280;
+    const w = el.width ?? 520;
+    const h = el.height ?? 320;
+    const xMin = el.xMin ?? -5;
+    const xMax = el.xMax ?? 5;
+    const yMin = el.yMin ?? -3;
+    const yMax = el.yMax ?? 3;
+
+    const halfW = (w / 2) * progress;
+    const halfH = (h / 2) * progress;
+
+    ctx.save();
+    ctx.shadowBlur = 0;
+
+    // Subtle NumberPlane gridlines
+    ctx.strokeStyle = 'rgba(139, 233, 253, 0.12)';
+    ctx.lineWidth = 1;
+    const xSpan = Math.max(1, xMax - xMin);
+    const ySpan = Math.max(1, yMax - yMin);
+    for (let gx = Math.ceil(xMin); gx <= Math.floor(xMax); gx++) {
+      const px = cx - w / 2 + ((gx - xMin) / xSpan) * w;
+      ctx.beginPath();
+      ctx.moveTo(px, cy - halfH);
+      ctx.lineTo(px, cy + halfH);
+      ctx.stroke();
+    }
+    for (let gy = Math.ceil(yMin); gy <= Math.floor(yMax); gy++) {
+      const py = cy + h / 2 - ((gy - yMin) / ySpan) * h;
+      ctx.beginPath();
+      ctx.moveTo(cx - halfW, py);
+      ctx.lineTo(cx + halfW, py);
+      ctx.stroke();
+    }
+
+    // Main axes
+    ctx.strokeStyle = color || 'rgba(248, 248, 242, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - halfW, cy);
+    ctx.lineTo(cx + halfW, cy);
+    ctx.moveTo(cx, cy + halfH);
+    ctx.lineTo(cx, cy - halfH);
+    ctx.stroke();
+
+    if (el.showLabels !== false && progress > 0.7) {
+      ctx.fillStyle = 'rgba(248, 248, 242, 0.65)';
+      ctx.font = '11px "Inter", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('x', cx + w / 2 - 8, cy + 14);
+      ctx.fillText('y', cx + 12, cy - h / 2 + 10);
+    }
+    ctx.restore();
+  }
+
+  private drawPlotElement(
+    ctx: CanvasRenderingContext2D,
+    el: DrawingElement,
+    color: string,
+    strokeWidth: number,
+    progress: number,
+    elapsedSec: number
+  ): void {
+    const expr = el.expr || 'x^2';
+    const cx = el.start?.x ?? 450;
+    const cy = el.start?.y ?? 280;
+    const w = el.width ?? 520;
+    const h = el.height ?? 320;
+    const xMin = el.xMin ?? -4;
+    const xMax = el.xMax ?? 4;
+    const yMin = el.yMin ?? -3;
+    const yMax = el.yMax ?? 5;
+
+    const toScreenX = (x: number) => cx - w / 2 + ((x - xMin) / Math.max(0.001, xMax - xMin)) * w;
+    const toScreenY = (y: number) => cy + h / 2 - ((y - yMin) / Math.max(0.001, yMax - yMin)) * h;
+
+    const samples = 140;
+    const maxSample = Math.max(2, Math.floor(samples * progress));
+
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = strokeWidth;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= maxSample; i++) {
+      const x = xMin + (i / samples) * (xMax - xMin);
+      const y = safeEvalMathExpr(expr, x);
+      if (!Number.isFinite(y) || y < yMin - 4 || y > yMax + 4) {
+        started = false;
+        continue;
+      }
+      const sx = toScreenX(x);
+      const sy = toScreenY(y);
+      if (!started) {
+        ctx.moveTo(sx, sy);
+        started = true;
+      } else {
+        ctx.lineTo(sx, sy);
+      }
+    }
+    ctx.stroke();
+
+    // Manim ValueTracker + always_redraw live tangent sweep
+    if (el.animateTangent && progress > 0.85) {
+      const tMin = el.animateTangent.tMin ?? xMin * 0.7;
+      const tMax = el.animateTangent.tMax ?? xMax * 0.7;
+      const spd = el.animateTangent.speed ?? 0.9;
+      const alpha = 0.5 * (1 - Math.cos(elapsedSec * spd));
+      const tx = tMin + alpha * (tMax - tMin);
+      const ty = safeEvalMathExpr(expr, tx);
+      if (Number.isFinite(ty)) {
+        const eps = 0.001;
+        const slope = (safeEvalMathExpr(expr, tx + eps) - safeEvalMathExpr(expr, tx - eps)) / (2 * eps);
+        const px = toScreenX(tx);
+        const py = toScreenY(ty);
+
+        // Tangent line segment
+        const dxMath = (xMax - xMin) * 0.22;
+        const x1 = tx - dxMath;
+        const y1 = ty - slope * dxMath;
+        const x2 = tx + dxMath;
+        const y2 = ty + slope * dxMath;
+
+        ctx.strokeStyle = '#ffb86c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(toScreenX(x1), toScreenY(y1));
+        ctx.lineTo(toScreenX(x2), toScreenY(y2));
+        ctx.stroke();
+
+        // Moving glowing point P
+        ctx.fillStyle = '#50fa7b';
+        ctx.beginPath();
+        ctx.arc(px, py, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Live slope readout
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#f8f8f2';
+        ctx.font = '600 12px "Inter", system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`x=${tx.toFixed(1)}, slope=${slope.toFixed(2)}`, px + 10, py - 12);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  private drawMorphElement(
+    ctx: CanvasRenderingContext2D,
+    el: DrawingElement,
+    color: string,
+    strokeWidth: number,
+    elapsedSec: number
+  ): void {
+    const fromPts = el.fromPoints || [];
+    const toPts = el.toPoints || [];
+    const count = Math.min(fromPts.length, toPts.length);
+    if (count < 2) return;
+
+    const alpha = 0.5 * (1 - Math.cos(elapsedSec * (el.animate?.speed ?? 1.2)));
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = strokeWidth;
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const x = fromPts[i].x + (toPts[i].x - fromPts[i].x) * alpha;
+      const y = fromPts[i].y + (toPts[i].y - fromPts[i].y) * alpha;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
     ctx.restore();
   }
 
