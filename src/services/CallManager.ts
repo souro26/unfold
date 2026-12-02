@@ -13,6 +13,7 @@ export type CallState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 export interface CallManagerCallbacks {
   onStateChange?: (state: CallState) => void;
+  onPartialTranscript?: (text: string) => void;
   onUserSaid?: (text: string) => void;
   onAiResponse?: (text: string) => void;
   onError?: (message: string) => void;
@@ -44,7 +45,16 @@ export class CallManager {
     this.voiceInput =
       voiceInput ??
       new VoiceInputService({
-        onError: (msg) => this.callbacks.onError?.(msg),
+        onPartialTranscript: (text) => this.callbacks.onPartialTranscript?.(text),
+        onTurnComplete: (transcript) => {
+          void this.handleAutoTurn(transcript);
+        },
+        onError: (msg) => {
+          this.callbacks.onError?.(msg);
+          if (this.active && !this.voiceInput.isActive()) {
+            this.endCall();
+          }
+        },
       });
   }
 
@@ -135,6 +145,21 @@ export class CallManager {
       return;
     }
     await this.handleUserInput(transcript);
+  }
+
+  private async handleAutoTurn(transcript: string): Promise<void> {
+    const clean = transcript.trim();
+    if (!this.active || this.state !== 'listening' || !clean) return;
+    if (this.voiceInput.isActive()) {
+      await this.voiceInput.stopAndGetTranscript().catch(() => {});
+    }
+    if (!this.active) return;
+    if (isEndCallCommand(clean)) {
+      this.endCall();
+      this.callbacks.onCallEndedByVoice?.();
+      return;
+    }
+    await this.handleUserInput(clean);
   }
 
   private async listenNextTurn(): Promise<void> {

@@ -144,4 +144,17 @@ describe('VoiceInputService PCM16 & Turn Assembly (Clicky Port)', () => {
     voice.cancel();
     expect(voice.getState()).toBe('idle');
   });
+
+  it('fires onTurnComplete automatically on end_of_turn for hands-free CallManager', () => {
+    const completedTurns: string[] = [];
+    const voice = new VoiceInputService({
+      onTurnComplete: (t) => completedTurns.push(t),
+    });
+
+    voice.handleAssemblyAIMessage(
+      JSON.stringify({ type: 'Turn', turn_order: 0, transcript: 'what is parseTerm', end_of_turn: true })
+    );
+    expect(completedTurns).toEqual(['what is parseTerm']);
+    voice.cancel();
+  });
 });

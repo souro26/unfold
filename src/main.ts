@@ -114,6 +114,9 @@ export class App {
       onStateChange: (state) => {
         this.screenTeachView.setCallState(state, this.callManager.isActive());
       },
+      onPartialTranscript: (partial) => {
+        this.screenTeachView.setBannerText(`🎤 "${partial}"`);
+      },
       onUserSaid: (said) => {
         this.screenTeachView.setBannerText(`You: ${said}`);
       },
@@ -666,6 +669,88 @@ export class App {
     let spokenOffset = 0;
 
     try {
+      const explicitBlackboardRequest = /\b(blackboard|draw|diagram|visualiz|sketch|canvas)\b/i.test(text);
+      const isScreenTeachDirectQa = this.screenTeachView.isActive() && !explicitBlackboardRequest;
+
+      if (isScreenTeachDirectQa) {
+        const contextPrompt = buildScreenTeachInstruction({
+          changeLevel: 'minor',
+          userQuestion: agentInputPrompt,
+          lectureContext: this.sessionMemory.formatPromptContext(),
+        });
+        const outcome = await this.companion.runRequest(async (ctx) => {
+          const reply = await StreamClient.getInstance().streamChat(
+            {
+              system: UNFOLD_CALL_SYSTEM_PROMPT,
+              messages: this.buildScreenTeachMessages(contextPrompt, screenImageBase64),
+              max_tokens: 1024,
+            },
+            {
+              signal: ctx.signal,
+              onTextDelta: (_delta, accumulated) => {
+                if (!ctx.isCurrent()) return;
+                ctx.markStreaming();
+                assistantMsg.content = accumulated;
+                const clean = stripPointingTagsForSpeech(accumulated);
+                textEl.innerHTML = clean
+                  ? renderMarkdown(clean)
+                  : `<div class="message-streaming-status">Analyzing your screen…</div>`;
+                if (options?.speakResponse && clean) {
+                  const { sentences, nextOffset } = extractSpeakableSentences(clean, spokenOffset);
+                  spokenOffset = nextOffset;
+                  for (const sentence of sentences) {
+                    SpeechService.enqueueSentence(sentence);
+                  }
+                }
+                this.scrollToBottom();
+              },
+            }
+          );
+          if (!reply || !reply.trim()) {
+            throw new Error('AI provider returned an empty response.');
+          }
+          return reply;
+        });
+
+        if (outcome.status === 'cancelled') {
+          SpeechService.stop();
+          assistantMsg.streaming = false;
+          const partial = stripPointingTagsForSpeech(assistantMsg.content);
+          textEl.innerHTML =
+            (partial ? renderMarkdown(partial) : '') +
+            `<div class="message-cancelled-badge">Request cancelled.</div>`;
+          bindCopyButtons();
+          return;
+        }
+
+        const parsedTags = parsePointingTags(outcome.result);
+        assistantMsg.content = parsedTags.cleanText;
+        assistantMsg.streaming = false;
+        textEl.innerHTML = renderMarkdown(parsedTags.cleanText);
+        bindCopyButtons();
+
+        if (parsedTags.point && this.screenTeachView.isActive()) {
+          this.screenTeachView.pointAtImageCoordinate(
+            parsedTags.point.x,
+            parsedTags.point.y,
+            parsedTags.point.label
+          );
+        }
+
+        this.sessionMemory.addTurn({
+          changeLevel: 'minor',
+          screenText: '',
+          explanation: parsedTags.cleanText,
+          triggerType: 'user_question',
+          topicHint: text.slice(0, 48),
+        });
+
+        addMessageToConversation(this.activeConversationId!, assistantMsg);
+        this.conversations = loadConversations();
+        this.sidebar.renderConversations(this.conversations, this.activeConversationId);
+        return;
+      }
+
       const outcome = await this.companion.runRequest(async (ctx) => {
         const orchestrator = AgentOrchestrator.getInstance();
         return await orchestrator.executePipeline(

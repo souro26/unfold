@@ -24,7 +24,7 @@ export const config = {
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_MESSAGES = 20;
 const MAX_SYSTEM_CHARS = 32_000;
-const MAX_TOKENS_CAP = 2048;
+const MAX_TOKENS_CAP = 4096;
 const PROVIDER_TIMEOUT_MS = 45_000;
 
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -300,7 +300,7 @@ function buildUpstreamRequest(
       : 'https://integrate.api.nvidia.com/v1/chat/completions';
     const defaultModel = isGroq
       ? withImage
-        ? 'llama-3.2-11b-vision-preview'
+        ? 'meta-llama/llama-4-scout-17b-16e-instruct'
         : 'llama-3.3-70b-versatile'
       : withImage
         ? 'nvidia/nemotron-3.5-super-vl-120b-a12b'
@@ -385,12 +385,22 @@ function normalizeSSEStream(
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
+  let emittedAnyDelta = false;
 
   const emitDelta = (controller: ReadableStreamDefaultController<Uint8Array>, text: string) => {
     if (!text) return;
+    emittedAnyDelta = true;
     const event = JSON.stringify({
       type: 'content_block_delta',
       delta: { type: 'text_delta', text },
+    });
+    controller.enqueue(encoder.encode(`data: ${event}\n\n`));
+  };
+
+  const emitStreamError = (controller: ReadableStreamDefaultController<Uint8Array>, message: string) => {
+    const event = JSON.stringify({
+      type: 'error',
+      error: { message },
     });
     controller.enqueue(encoder.encode(`data: ${event}\n\n`));
   };
@@ -401,12 +411,19 @@ function normalizeSSEStream(
     const jsonStr = trimmed.slice(5).trimStart();
     if (!jsonStr) return false;
     if (jsonStr === '[DONE]') {
+      if (!emittedAnyDelta) {
+        emitStreamError(controller, 'AI provider returned an empty response. Please retry.');
+      }
       controller.enqueue(encoder.encode('data: [DONE]\n\n'));
       return true;
     }
 
     try {
       const parsed = JSON.parse(jsonStr);
+      if (parsed?.error?.message) {
+        emitStreamError(controller, String(parsed.error.message));
+        return false;
+      }
       if (provider === 'gemini') {
         const parts = parsed?.candidates?.[0]?.content?.parts;
         if (Array.isArray(parts)) {
@@ -415,7 +432,7 @@ function normalizeSSEStream(
           }
         }
       } else {
-        const text = parsed?.choices?.[0]?.delta?.content;
+        const text = parsed?.choices?.[0]?.delta?.content ?? parsed?.choices?.[0]?.message?.content;
         if (typeof text === 'string') emitDelta(controller, text);
       }
     } catch {

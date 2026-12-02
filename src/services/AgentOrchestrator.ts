@@ -163,13 +163,23 @@ export class AgentOrchestrator {
           content: clean.slice(0, 1000),
         };
       });
-      const rawResponse = await sendMessage(
+      let rawResponse = await sendMessage(
         finalAgentPrompt,
         conversationId,
         screenImageBase64,
         historyPayload,
         streamOptions
       );
+      if (!rawResponse || !rawResponse.trim()) {
+        // Fallback retry with concise prompt in case the provider exhausted tokens on the 3-layer spec
+        rawResponse = await sendMessage(
+          cleanPrompt,
+          conversationId,
+          screenImageBase64,
+          historyPayload,
+          streamOptions
+        );
+      }
       if (!rawResponse || !rawResponse.trim()) {
         throw new Error('AI provider returned an empty response.');
       }

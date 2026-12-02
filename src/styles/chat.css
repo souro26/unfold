@@ -839,25 +839,28 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(255, 85, 85, 0.12);
-  border: 1px solid rgba(255, 85, 85, 0.35);
-  color: #ff8080;
+  border-radius: 10px;
+  background: #fdecec;
+  border: 1px solid #f5bcbc;
+  color: #9b1c1c;
   font-size: 13px;
 }
 
 .message-retry-btn {
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 85, 85, 0.45);
-  background: rgba(255, 85, 85, 0.18);
-  color: #fff;
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #e59a9a;
+  background: #ffffff;
+  color: #9b1c1c;
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .message-retry-btn:hover {
-  background: rgba(255, 85, 85, 0.32);
+  background: #fbd5d5;
 }
 
 .composer-btn.ptt.listening {

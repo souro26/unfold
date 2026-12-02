@@ -16,6 +16,7 @@ export type VoiceInputState = 'idle' | 'connecting' | 'listening' | 'finalizing'
 export interface VoiceInputCallbacks {
   onStateChange?: (state: VoiceInputState) => void;
   onPartialTranscript?: (text: string) => void;
+  onTurnComplete?: (transcript: string) => void;
   onAudioLevel?: (level: number) => void;
   onError?: (message: string) => void;
 }
@@ -74,6 +75,7 @@ export class VoiceInputService {
   // Web Speech fallback state
   private recognition: any = null;
   private usingSpeechRecognitionFallback: boolean = false;
+  private speechEndpointTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(callbacks: VoiceInputCallbacks = {}, streamClient?: StreamClient) {
     this.callbacks = callbacks;
@@ -180,6 +182,10 @@ export class VoiceInputService {
     if (this.finalTimer) {
       clearTimeout(this.finalTimer);
       this.finalTimer = null;
+    }
+    if (this.speechEndpointTimer) {
+      clearTimeout(this.speechEndpointTimer);
+      this.speechEndpointTimer = null;
     }
     const resolve = this.finalResolve;
     this.finalResolve = null;
@@ -306,6 +312,10 @@ export class VoiceInputService {
 
       if (this.finalResolve && (payload.end_of_turn === true || payload.turn_is_formatted === true)) {
         this.finishFinalizing(full);
+      } else if (!this.finalResolve && payload.end_of_turn === true && full && this.callbacks.onTurnComplete) {
+        const completed = full;
+        this.resetTurnState();
+        this.callbacks.onTurnComplete(completed);
       }
     } else if (type === 'termination') {
       if (this.finalResolve) {
@@ -339,6 +349,21 @@ export class VoiceInputService {
     return committed.join(' ').trim() || this.latestTranscript.trim();
   }
 
+  private scheduleWebSpeechEndpoint(delayMs: number): void {
+    if (!this.callbacks.onTurnComplete) return;
+    if (this.speechEndpointTimer) {
+      clearTimeout(this.speechEndpointTimer);
+    }
+    this.speechEndpointTimer = setTimeout(() => {
+      this.speechEndpointTimer = null;
+      if (this.state !== 'listening') return;
+      const text = this.latestTranscript.trim();
+      if (!text) return;
+      this.resetTurnState();
+      this.callbacks.onTurnComplete?.(text);
+    }, delayMs);
+  }
+
   private startWebSpeechFallback(): boolean {
     if (typeof window === 'undefined') return false;
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -351,17 +376,49 @@ export class VoiceInputService {
       rec.lang = 'en-US';
       rec.onresult = (event: any) => {
         let combined = '';
+        let hasFinal = false;
         for (let i = 0; i < event.results.length; i++) {
           combined += event.results[i][0].transcript;
+          if (event.results[i].isFinal) hasFinal = true;
         }
         this.latestTranscript = combined.trim();
         if (this.latestTranscript) {
           this.callbacks.onPartialTranscript?.(this.latestTranscript);
+          this.scheduleWebSpeechEndpoint(hasFinal ? 950 : 1800);
         }
       };
       rec.onerror = (event: any) => {
-        if (event?.error !== 'aborted' && event?.error !== 'no-speech') {
-          this.callbacks.onError?.(`Speech recognition error: ${event?.error}`);
+        const errCode = String(event?.error || '');
+        if (errCode === 'aborted' || errCode === 'no-speech') return;
+        if (errCode === 'not-allowed' || errCode === 'service-not-allowed' || errCode === 'audio-capture') {
+          this.cleanup();
+          this.setState('idle');
+          this.callbacks.onError?.(
+            errCode === 'audio-capture'
+              ? 'No microphone detected.'
+              : 'Microphone permission denied. Please allow mic access in your browser.'
+          );
+          return;
+        }
+        this.callbacks.onError?.(`Speech recognition error: ${errCode}`);
+      };
+      rec.onend = () => {
+        if (this.state !== 'listening' || this.recognition !== rec) return;
+        const pending = this.latestTranscript.trim();
+        if (pending && this.callbacks.onTurnComplete) {
+          if (this.speechEndpointTimer) {
+            clearTimeout(this.speechEndpointTimer);
+            this.speechEndpointTimer = null;
+          }
+          this.resetTurnState();
+          this.callbacks.onTurnComplete(pending);
+          return;
+        }
+        // Chrome SpeechRecognition stops after ~10s of silence; restart seamlessly in continuous call mode
+        if (this.callbacks.onTurnComplete) {
+          try {
+            rec.start();
+          } catch {}
         }
       };
       rec.start();
@@ -383,6 +440,10 @@ export class VoiceInputService {
     if (this.finalTimer) {
       clearTimeout(this.finalTimer);
       this.finalTimer = null;
+    }
+    if (this.speechEndpointTimer) {
+      clearTimeout(this.speechEndpointTimer);
+      this.speechEndpointTimer = null;
     }
     if (this.ws) {
       try {

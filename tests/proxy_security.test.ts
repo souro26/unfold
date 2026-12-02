@@ -181,7 +181,7 @@ describe('API Proxy Security & Abuse Prevention', () => {
 
     const res = await handleChatRequest(req, { env: TEST_ENV, limiter: chatLimiter, fetchImpl: mockFetch as any });
     expect(capturedBody.model).toBe('claude-sonnet-4-6');
-    expect(capturedBody.max_tokens).toBe(2048);
+    expect(capturedBody.max_tokens).toBe(4096);
     expect(capturedBody.stream).toBe(true);
 
     const errText = await res.text();
