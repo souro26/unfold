@@ -4,7 +4,7 @@ import {
   loadLearnerProfile,
   saveLearnerProfile,
 } from '../src/services/LearnerProfile';
-import { buildScreenTeachInstruction } from '../src/services/prompts';
+import { buildAdaptiveSystemPrompt, buildScreenTeachInstruction } from '../src/services/prompts';
 import { generateEducatorReportMarkdown } from '../src/services/EducatorReport';
 
 describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
@@ -64,5 +64,22 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
     expect(report).toContain('Grades 6–8 (Socratic Coach)');
     expect(report).toContain('Persuasive Writing');
     expect(report).toContain('How can I make my introduction stronger?');
+  });
+
+  it('builds hardcore system prompts for Socratic Coach vs Direct Teacher', () => {
+    const socraticSys = buildAdaptiveSystemPrompt('BASE_SYSTEM', {
+      gradeLevel: 'grades-6-8',
+      teachingStyle: 'socratic',
+    });
+    expect(socraticSys).toContain('BASE_SYSTEM');
+    expect(socraticSys).toContain('HARDCORE SOCRATIC COACH RULES');
+    expect(socraticSys).toContain('NEVER DO THE STUDENT\'S WORK FOR THEM');
+
+    const directSys = buildAdaptiveSystemPrompt('BASE_SYSTEM', {
+      gradeLevel: 'grades-6-8',
+      teachingStyle: 'direct',
+    });
+    expect(directSys).toContain('DIRECT VISUAL TEACHER RULES');
+    expect(directSys).not.toContain('HARDCORE SOCRATIC COACH RULES');
   });
 });

@@ -25,7 +25,11 @@ import { StreamClient } from './services/StreamClient';
 import { LearnerContextStore } from './services/LearnerContextStore';
 import { CallManager } from './services/CallManager';
 import { SessionMemory } from './services/SessionMemory';
-import { UNFOLD_CALL_SYSTEM_PROMPT, buildScreenTeachInstruction } from './services/prompts';
+import {
+  UNFOLD_CALL_SYSTEM_PROMPT,
+  buildAdaptiveSystemPrompt,
+  buildScreenTeachInstruction,
+} from './services/prompts';
 import { ChangeLevel } from './services/ScreenChangeDetector';
 import { DocumentRAGService, ExtractedAttachment } from './services/DocumentRAGService';
 import { loadLearnerProfile } from './services/LearnerProfile';
@@ -143,16 +147,17 @@ export class App {
         const frame = this.screenTeachView.isActive()
           ? await this.screenTeachView.captureCurrentFrameWithMetadata()
           : undefined;
+        const profile = loadLearnerProfile();
         const contextPrompt = buildScreenTeachInstruction({
           changeLevel: 'minor',
           userQuestion: question,
           lectureContext: this.sessionMemory.formatPromptContext(),
-          learnerProfile: loadLearnerProfile(),
+          learnerProfile: profile,
         });
         let reply = '';
         await StreamClient.getInstance().streamChat(
           {
-            system: UNFOLD_CALL_SYSTEM_PROMPT,
+            system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
             messages: this.buildScreenTeachMessages(contextPrompt, frame?.base64),
             max_tokens: 240,
           },
@@ -576,12 +581,13 @@ export class App {
     this.screenTeachView.clearPointer();
     this.screenTeachView.setAnalyzingStatus(true);
 
+    const profile = loadLearnerProfile();
     const instruction = buildScreenTeachInstruction({
       changeLevel,
       forced: opts.forced,
       reviewWork: opts.reviewWork,
       lectureContext: this.sessionMemory.formatPromptContext(),
-      learnerProfile: loadLearnerProfile(),
+      learnerProfile: profile,
     });
 
     try {
@@ -590,7 +596,7 @@ export class App {
         let fullText = '';
         await StreamClient.getInstance().streamChat(
           {
-            system: UNFOLD_CALL_SYSTEM_PROMPT,
+            system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
             messages: this.buildScreenTeachMessages(instruction, frame.base64),
             max_tokens: 512,
           },
@@ -738,16 +744,17 @@ export class App {
       const isScreenTeachDirectQa = this.screenTeachView.isActive() && !explicitBlackboardRequest;
 
       if (isScreenTeachDirectQa) {
+        const profile = loadLearnerProfile();
         const contextPrompt = buildScreenTeachInstruction({
           changeLevel: 'minor',
           userQuestion: agentInputPrompt,
           lectureContext: this.sessionMemory.formatPromptContext(),
-          learnerProfile: loadLearnerProfile(),
+          learnerProfile: profile,
         });
         const outcome = await this.companion.runRequest(async (ctx) => {
           const reply = await StreamClient.getInstance().streamChat(
             {
-              system: UNFOLD_CALL_SYSTEM_PROMPT,
+              system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
               messages: this.buildScreenTeachMessages(contextPrompt, screenImageBase64),
               max_tokens: 1024,
             },

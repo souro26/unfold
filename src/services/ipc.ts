@@ -1,6 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Settings, ScreenCaptureRequest, ScreenCaptureResponse, VisionRequest, VisionResponse } from '../types';
-import { UNFOLD_SYSTEM_PROMPT, UNFOLD_VISION_SYSTEM_PROMPT } from './prompts';
+import {
+  UNFOLD_SYSTEM_PROMPT,
+  UNFOLD_VISION_SYSTEM_PROMPT,
+  buildAdaptiveSystemPrompt,
+} from './prompts';
+import { loadLearnerProfile } from './LearnerProfile';
 import { StreamClient, StreamChatMessage } from './StreamClient';
 
 export async function setClickThrough(enabled: boolean): Promise<boolean> {
@@ -123,8 +128,9 @@ async function sendProxyStreamingMessage(
 ): Promise<string> {
   const settings = await getSettings();
   const hasImage = Boolean(imageBase64 && imageBase64.length > 50);
-  const systemPrompt =
+  const baseSystemPrompt =
     settings.system_prompt?.trim() || (hasImage ? UNFOLD_VISION_SYSTEM_PROMPT : UNFOLD_SYSTEM_PROMPT);
+  const systemPrompt = buildAdaptiveSystemPrompt(baseSystemPrompt, loadLearnerProfile());
 
   const messages: StreamChatMessage[] = [];
   if (history && history.length > 0) {
