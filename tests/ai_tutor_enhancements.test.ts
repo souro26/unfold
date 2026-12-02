@@ -13,7 +13,7 @@ import { CallManager, isEndCallCommand } from '../src/services/CallManager';
 import { MotionVectorRenderer, safeEvalMathExpr } from '../src/renderer-motion';
 import { ScreenTeachView } from '../src/views/ScreenTeachView';
 import { BlackboardView } from '../src/views/BlackboardView';
-import { renderMarkdown } from '../src/utils/markdown';
+import { renderMarkdown, extractUserFacingAnswer } from '../src/utils/markdown';
 import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -327,5 +327,15 @@ describe('AI-Tutor adaptations', () => {
     expect(unclosed).toContain('json');
 
     expect(typeof SpeechService.getMediaAudioStream).toBe('function');
+
+    const rawAgentOutput = `<reasoning>Internal spatial plan here</reasoning>\n### Step 1: Circle Basics\nA circle is every point at distance r from center O.\n\n\`\`\`json\n{"steps":[{"step":1,"title":"Circle","elements":[]}]}\n\`\`\`\n[POINT:100,200:center]`;
+    const clean = extractUserFacingAnswer(rawAgentOutput);
+    expect(clean).toContain('A circle is every point at distance r from center O.');
+    expect(clean).not.toContain('Internal spatial plan');
+    expect(clean).not.toContain('"steps"');
+    expect(clean).not.toContain('[POINT:');
+
+    // Also hides unclosed streaming <reasoning>
+    expect(extractUserFacingAnswer('<reasoning>Still thinking...')).toBe('');
   });
 });

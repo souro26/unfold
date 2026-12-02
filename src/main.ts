@@ -8,7 +8,7 @@ import {
   deleteConversation,
 } from './services/storage';
 import { setClickThrough, toggleOverlay } from './services/ipc';
-import { renderMarkdown } from './utils/markdown';
+import { renderMarkdown, extractUserFacingAnswer } from './utils/markdown';
 import { formatTime } from './utils/helpers';
 import { SidebarComponent } from './components/Sidebar';
 import { ComposerComponent } from './components/Composer';
@@ -451,7 +451,11 @@ export class App {
           <span class="role">${msg.role === 'user' ? 'You' : 'Unfold'}</span>
           <span class="time">${formattedTime}</span>
         </div>
-        <div class="message-text">${renderMarkdown(msg.content)}</div>
+        <div class="message-text">${renderMarkdown(
+          msg.role === 'assistant'
+            ? extractUserFacingAnswer(msg.content) || msg.content
+            : msg.content
+        )}</div>
       </div>
     `;
 
@@ -675,12 +679,16 @@ export class App {
             onTextDelta: (_delta, accumulated) => {
               if (!ctx.isCurrent()) return;
               ctx.markStreaming();
-              const display = stripPointingTagsForSpeech(accumulated);
               assistantMsg.content = accumulated;
-              textEl.innerHTML = renderMarkdown(display || accumulated);
+              const userFacing = extractUserFacingAnswer(accumulated);
+              if (userFacing) {
+                textEl.innerHTML = renderMarkdown(userFacing);
+              } else {
+                textEl.innerHTML = `<div class="message-streaming-status">Preparing your lesson…</div>`;
+              }
 
-              if (options?.speakResponse) {
-                const { sentences, nextOffset } = extractSpeakableSentences(accumulated, spokenOffset);
+              if (options?.speakResponse && userFacing) {
+                const { sentences, nextOffset } = extractSpeakableSentences(userFacing, spokenOffset);
                 spokenOffset = nextOffset;
                 for (const sentence of sentences) {
                   SpeechService.enqueueSentence(sentence);
@@ -696,7 +704,7 @@ export class App {
       if (outcome.status === 'cancelled') {
         SpeechService.stop();
         assistantMsg.streaming = false;
-        const partial = stripPointingTagsForSpeech(assistantMsg.content);
+        const partial = extractUserFacingAnswer(assistantMsg.content);
         textEl.innerHTML =
           (partial ? renderMarkdown(partial) : '') +
           `<div class="message-cancelled-badge">Request cancelled.</div>`;
@@ -709,14 +717,8 @@ export class App {
       assistantMsg.content = parsedTags.cleanText;
       assistantMsg.streaming = false;
 
-      const markdownHtml = renderMarkdown(parsedTags.cleanText);
-      const reasoningDisclosureHtml = `
-        <details class="agent-reasoning-disclosure">
-          <summary>🧠 View Multi-Layer Agent Reasoning Trace</summary>
-          <div class="agent-reasoning-content"><strong>[LAYER 1: PEDAGOGICAL DECONSTRUCTION]</strong>\n${escapeHtml(result.trace.pedagogicalReasoning)}\n\n<strong>[LAYER 2: SPATIAL BLUEPRINT & COORDINATES]</strong>\n${escapeHtml(result.trace.spatialBlueprintReasoning)}\n\n<strong>[LAYER 3: MASTER PROMPT SYNTHESIS]</strong>\n${escapeHtml(result.trace.synthesisReasoning)}</div>
-        </details>
-      `;
-      textEl.innerHTML = markdownHtml + reasoningDisclosureHtml;
+      const cleanAnswer = extractUserFacingAnswer(parsedTags.cleanText) || parsedTags.cleanText;
+      textEl.innerHTML = renderMarkdown(cleanAnswer);
       bindCopyButtons();
 
       if (parsedTags.point && this.screenTeachView.isActive()) {

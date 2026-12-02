@@ -1,6 +1,32 @@
 import { escapeHtml } from './helpers';
 import katex from 'katex';
 
+/**
+ * Strips internal agent reasoning (<reasoning>/<thought>), Blackboard JSON specs,
+ * and pointing/focus tags so the user only sees the clean teaching response.
+ */
+export function extractUserFacingAnswer(raw: string): string {
+  if (!raw) return '';
+
+  let cleaned = raw
+    // Remove closed and unclosed <reasoning> / <thought> blocks
+    .replace(/<(?:reasoning|thought)>[\s\S]*?<\/(?:reasoning|thought)>/gi, '')
+    .replace(/<(?:reasoning|thought)>[\s\S]*$/gi, '')
+    // Remove fenced JSON blocks containing blackboard steps (closed or unclosed)
+    .replace(/```(?:json)?\s*[\s\S]*?["']steps["'][\s\S]*?(?:```|$)/gi, '')
+    // Remove [POINT:...] and [FOCUS:...] tags
+    .replace(/\[(?:POINT|FOCUS):[^\]]*\]/gi, '')
+    .trim();
+
+  // Remove trailing raw {"steps": ...} object if model omitted code fences
+  const stepsIdx = cleaned.search(/\{\s*["'](?:reasoning|steps)["']\s*:/);
+  if (stepsIdx !== -1) {
+    cleaned = cleaned.slice(0, stepsIdx).trim();
+  }
+
+  return cleaned;
+}
+
 export function renderMarkdown(content: string): string {
   if (!content) return '';
 
