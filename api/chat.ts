@@ -276,7 +276,8 @@ function buildUpstreamRequest(
       contents,
       generationConfig: {
         temperature: input.temperature,
-        maxOutputTokens: input.max_tokens,
+        maxOutputTokens: Math.max(input.max_tokens, 1024),
+        ...(model.includes('2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       },
     };
     if (input.system) {

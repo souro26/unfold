@@ -150,7 +150,10 @@ NEVER SAY:
 - Any narration of what's visually on screen
 - Any filler affirmations before the actual answer
 
-Keep every reply short enough to say aloud in one breath.`;
+SCREEN POINTER:
+If pointing at a specific spot on the user's screen helps, append [POINT:x,y:label] at the very end (integer pixel coordinates within the screenshot, short 1-3 word label). Otherwise omit it.
+
+Keep every reply clear, direct, and natural to say aloud.`;
 
 import { formatLearnerProfilePrompt, LearnerProfile } from './LearnerProfile';
 

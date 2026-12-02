@@ -165,8 +165,11 @@ export class App {
         await StreamClient.getInstance().streamChat(
           {
             system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
-            messages: this.buildScreenTeachMessages(contextPrompt, frame?.base64),
-            max_tokens: 240,
+            messages: this.buildScreenTeachMessages(
+              frame ? `${contextPrompt}\n[Screenshot size: ${frame.width}x${frame.height}]` : contextPrompt,
+              frame?.base64
+            ),
+            max_tokens: 1024,
           },
           {
             signal,
@@ -683,8 +686,11 @@ export class App {
         await StreamClient.getInstance().streamChat(
           {
             system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
-            messages: this.buildScreenTeachMessages(instruction, frame.base64),
-            max_tokens: 512,
+            messages: this.buildScreenTeachMessages(
+              `${instruction}\n[Screenshot size: ${frame.width}x${frame.height}]`,
+              frame.base64
+            ),
+            max_tokens: 1024,
           },
           {
             signal: ctx.signal,
@@ -717,6 +723,8 @@ export class App {
           triggerType: opts.forced ? 'repeat_request' : 'auto',
           topicHint: 'Screen Teach',
         });
+      } else if (outcome.status === 'completed') {
+        this.screenTeachView.setBannerText('AI provider returned an empty response. Please try clicking ✦ Explain again.');
       }
     } catch (err: any) {
       this.screenTeachView.setBannerText(err?.message || 'Screen explanation failed.');
