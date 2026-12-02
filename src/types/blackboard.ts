@@ -55,8 +55,14 @@ export interface DrawingElement {
   yMax?: number;
   showLabels?: boolean;
   animateTangent?: { tMin?: number; tMax?: number; speed?: number };
+  fillArea?: { fromX?: number; toX?: number; color?: string };
   fromPoints?: Point[];
   toPoints?: Point[];
+}
+
+export interface CameraKeyframe {
+  focus?: Point;
+  zoom?: number;
 }
 
 export interface DeepReasoningMetadata {
@@ -75,4 +81,5 @@ export interface BlackboardStep {
   takeaway?: string;
   elements?: DrawingElement[];
   reasoning?: DeepReasoningMetadata | string;
+  camera?: CameraKeyframe;
 }

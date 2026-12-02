@@ -1,6 +1,7 @@
 // src/renderer-motion.ts - Clean, high-production Vector Motion Animation Engine (YouTube Explainer / 3Blue1Brown style)
 import { BlackboardStep, DrawingElement } from './types';
 import { PluginManager } from './services/PluginManager';
+import { latexToReadable } from './utils/mathFormat';
 
 /**
  * CSP-safe recursive-descent math expression evaluator (supports +, -, *, /, ^,
@@ -233,7 +234,7 @@ export class MotionVectorRenderer {
       // 3. Auto-fit centering and scale
       const fit = precomputedFit || this.calculateAutoFit(step, width, height);
 
-      // Viewport transformations (zoom, pan, rotation)
+      // Viewport transformations (zoom, pan, rotation) + Manim Camera keyframe
       if (viewport) {
         ctx.translate(width / 2 + viewport.panX, height / 2 + viewport.panY);
         if (viewport.rotation !== 0) ctx.rotate((viewport.rotation * Math.PI) / 180);
@@ -241,8 +242,22 @@ export class MotionVectorRenderer {
         ctx.translate(-width / 2, -height / 2);
       }
 
-      ctx.translate(fit.transX, fit.transY);
-      ctx.scale(fit.scale, fit.scale);
+      if (step.camera && (step.camera.zoom || step.camera.focus)) {
+        const camZoom = 1 + ((step.camera.zoom ?? 1) - 1) * animationProgress;
+        const fx = (step.camera.focus?.x ?? 450) * fit.scale + fit.transX;
+        const fy = (step.camera.focus?.y ?? 280) * fit.scale + fit.transY;
+        ctx.translate(width / 2, height / 2);
+        ctx.scale(camZoom, camZoom);
+        ctx.translate(-fx, -fy);
+      } else {
+        ctx.translate(fit.transX, fit.transY);
+        ctx.scale(fit.scale, fit.scale);
+      }
+
+      if (step.camera && (step.camera.zoom || step.camera.focus)) {
+        ctx.translate(fit.transX, fit.transY);
+        ctx.scale(fit.scale, fit.scale);
+      }
 
       // 4. Render elements with animated motion progress + continuous 60fps keyframes
       const elements = step.elements || [];
@@ -581,7 +596,7 @@ export class MotionVectorRenderer {
         ctx.font = '600 15px "Inter", system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(el.text, el.start.x, el.start.y);
+        ctx.fillText(latexToReadable(el.text), el.start.x, el.start.y);
         ctx.restore();
         break;
       }
@@ -694,6 +709,31 @@ export class MotionVectorRenderer {
 
     const samples = 140;
     const maxSample = Math.max(2, Math.floor(samples * progress));
+
+    // Optional Manim-style shaded area under curve (integrals)
+    if (el.fillArea && progress > 0.2) {
+      const a = el.fillArea.fromX ?? xMin * 0.6;
+      const b = el.fillArea.toX ?? xMax * 0.6;
+      const xStart = Math.min(a, b);
+      const xEnd = xStart + (Math.max(a, b) - xStart) * Math.min(1, progress * 1.15);
+      const areaSteps = 60;
+      ctx.save();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = el.fillArea.color || 'rgba(0, 240, 255, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(toScreenX(xStart), toScreenY(0));
+      for (let i = 0; i <= areaSteps; i++) {
+        const x = xStart + (i / areaSteps) * (xEnd - xStart);
+        const y = safeEvalMathExpr(expr, x);
+        if (Number.isFinite(y)) {
+          ctx.lineTo(toScreenX(x), toScreenY(y));
+        }
+      }
+      ctx.lineTo(toScreenX(xEnd), toScreenY(0));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.strokeStyle = color;

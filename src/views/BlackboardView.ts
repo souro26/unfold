@@ -1234,7 +1234,13 @@ export class BlackboardView {
     }
 
     try {
-      const stream = this.canvasEl.captureStream(60);
+      const videoStream = this.canvasEl.captureStream(60);
+      const audioStream = SpeechService.getMediaAudioStream();
+      const tracks = [
+        ...videoStream.getVideoTracks(),
+        ...(audioStream ? audioStream.getAudioTracks() : []),
+      ];
+      const stream = new MediaStream(tracks);
       const candidates = [
         { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
         { mime: 'video/mp4', ext: 'mp4' },

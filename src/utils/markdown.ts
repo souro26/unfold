@@ -55,7 +55,7 @@ function renderMarkdownInner(content: string, reasoningBlocks: string[] = []): s
             </div>
           `;
         }
-      } catch {}
+      } catch { }
     }
 
     codeBlocks.push(`

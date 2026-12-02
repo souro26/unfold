@@ -32,6 +32,8 @@ export class SpeechService {
   private static sentenceQueue: Array<{ text: string; options: SpeechOptions }> = [];
   private static isProcessingQueue: boolean = false;
   private static activeTtsAbort: AbortController | null = null;
+  private static recordingAudioCtx: AudioContext | null = null;
+  private static recordingDest: MediaStreamAudioDestinationNode | null = null;
 
   static {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -116,6 +118,41 @@ export class SpeechService {
 
   static getVolume(): number {
     return this.volume;
+  }
+
+  /**
+   * Returns a MediaStream containing neural TTS audio when available,
+   * allowing Blackboard video exports to include narration audio.
+   */
+  static getMediaAudioStream(): MediaStream | null {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioCtx) return null;
+    try {
+      if (!this.recordingAudioCtx) {
+        this.recordingAudioCtx = new AudioCtx();
+        this.recordingDest = this.recordingAudioCtx.createMediaStreamDestination();
+      }
+      if (this.recordingAudioCtx.state === 'suspended') {
+        void this.recordingAudioCtx.resume().catch(() => {});
+      }
+      return this.recordingDest?.stream || null;
+    } catch {
+      return null;
+    }
+  }
+
+  private static routeAudioToRecordingStream(audio: HTMLAudioElement): void {
+    try {
+      this.getMediaAudioStream();
+      if (this.recordingAudioCtx && this.recordingDest) {
+        const src = this.recordingAudioCtx.createMediaElementSource(audio);
+        src.connect(this.recordingDest);
+        src.connect(this.recordingAudioCtx.destination);
+      }
+    } catch {
+      // Ignore if createMediaElementSource is unsupported or already attached
+    }
   }
 
   /**
@@ -436,6 +473,7 @@ export class SpeechService {
 
       const audio = new Audio(url);
       audio.volume = this.volume;
+      this.routeAudioToRecordingStream(audio);
       this.currentAudio = audio;
       this.currentAudioUrl = url;
       options.onStart?.();

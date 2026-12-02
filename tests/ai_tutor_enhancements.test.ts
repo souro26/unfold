@@ -325,5 +325,7 @@ describe('AI-Tutor adaptations', () => {
     const unclosed = renderMarkdown('Lesson:\n```json\n{"steps":[{"step":1,"title":"A"}]}');
     expect(unclosed).toContain('code-block-wrapper');
     expect(unclosed).toContain('json');
+
+    expect(typeof SpeechService.getMediaAudioStream).toBe('function');
   });
 });

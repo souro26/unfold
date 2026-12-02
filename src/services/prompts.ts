@@ -124,11 +124,13 @@ Output a valid \`\`\`json block at the end with:
     * "path": { "id", "type": "path", "color", "strokeWidth", "start": {"x", "y"}, "d": "SVG path string", "text"? }
     * "text": { "id", "type": "text", "color", "start": {"x", "y"}, "text": "Label string" }
     * "axes": { "id", "type": "axes", "color", "start": {"x", "y"}, "width", "height", "xMin", "xMax", "yMin", "yMax", "showLabels"? }
-    * "plot": { "id", "type": "plot", "color", "strokeWidth", "start": {"x", "y"}, "width", "height", "expr": "sin(x)"|"x^2", "xMin", "xMax", "yMin", "yMax", "animateTangent"?: {"tMin", "tMax", "speed"} }
+    * "plot": { "id", "type": "plot", "color", "strokeWidth", "start": {"x", "y"}, "width", "height", "expr": "sin(x)"|"x^2", "xMin", "xMax", "yMin", "yMax", "animateTangent"?: {"tMin", "tMax", "speed"}, "fillArea"?: {"fromX", "toX", "color"?} }
     * "morph": { "id", "type": "morph", "color", "strokeWidth", "fromPoints": [{"x","y"}], "toPoints": [{"x","y"}] }
+    Optional step-level "camera" keyframe:
+    * "camera": { "focus": {"x", "y"}, "zoom": 1.35 }
     Optional continuous 60fps video motion keyframe on ANY element ("animate"):
     * "animate": { "motion": "orbit" | "slide" | "rotate" | "pulse" | "float", "dx"?: number, "dy"?: number, "orbitCenter"?: {"x", "y"}, "orbitRadius"?: number, "angleDeg"?: number, "speed"?: number }
-    Use "axes", "plot" (with "animateTangent" for calculus/derivatives), "morph", and "animate" so the lesson plays like a real-time 60fps 3Blue1Brown/Manim animated video!
+    Use "axes", "plot" (with "animateTangent" or "fillArea"), "morph", "camera", and "animate" so the lesson plays like a real-time 60fps 3Blue1Brown/Manim animated video!
 
 BLACKBOARD ELEMENT POINTING:
 You can highlight a specific element on the blackboard by appending [FOCUS:element_id:short label] at the end of your response (matching an "id" from your JSON elements).
