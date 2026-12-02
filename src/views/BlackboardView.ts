@@ -7,6 +7,7 @@ import { ExportService } from '../services/export';
 import { PluginManager } from '../services/PluginManager';
 import { StylusService, StylusCurveProfile } from '../services/stylus';
 import { PointerOverlay } from '../components/PointerOverlay';
+import { VideoSceneRenderer } from '../services/VideoSceneRenderer';
 
 export interface BlackboardViewCallbacks {
   onBack?: () => void;
@@ -32,7 +33,8 @@ export class BlackboardView {
   private titleEl: HTMLElement;
   private descEl: HTMLElement;
 
-  // Render Engine (MotionVectorRenderer primary 60fps Manim-style engine)
+  // Render Engine (Flick / Latted Video Scene Renderer primary)
+  private videoSceneRenderer: VideoSceneRenderer = new VideoSceneRenderer();
   private motionRenderer: MotionVectorRenderer;
   private roughRenderer: RoughRenderer;
   private renderEngine: 'motion' | 'rough' | 'skia' = 'motion';
@@ -561,20 +563,13 @@ export class BlackboardView {
     // 2. Immediately resize canvas to real container/window dimensions BEFORE rendering
     this.resizeCanvas();
 
-    // 3. Attach RoughRenderer as Primary chalk engine
-    if (this.canvasEl) {
-      this.roughRenderer.attach(this.canvasEl);
-    }
-
-    // 4. Render current step with accurate screen dimensions (auto-fit scales to full window)
-    this.renderCurrentStep();
-
-    // 5. Asynchronously initialize Skia WASM fallback without blocking initial render
-    this.skiaRenderer.init().then((loaded) => {
-      if (loaded && this.canvasEl) {
-        this.skiaRenderer.attach(this.canvasEl);
-      }
+    // 3. Preload real generative/stock video & photo media for all scenes
+    this.videoSceneRenderer.preloadSteps(steps, () => {
+      if (this.isOpen()) this.renderCurrentStep();
     });
+
+    // 4. Render current scene immediately
+    this.renderCurrentStep();
 
     this.emptyStateEl?.classList.toggle('hidden', steps.length > 0);
     this.videoStreamBar?.classList.toggle('hidden', steps.length === 0);
@@ -590,6 +585,7 @@ export class BlackboardView {
     this.stopVideoClock();
     SpeechService.stop();
     this.videoStreamBar?.classList.add('hidden');
+    this.videoSceneRenderer.clear();
     this.motionRenderer.stopAnimation();
     this.roughRenderer.stopAnimation();
     this.skiaRenderer.destroy();
@@ -803,28 +799,20 @@ export class BlackboardView {
 
     PluginManager.getInstance().notifyStepRender(step);
 
-    const accumulatedStep = this.getAccumulatedStep(this.currentStepIndex);
-
-    // Primary: Motion Vector Animation Engine (YouTube Explainer style)
-    if (this.renderEngine === 'motion') {
-      this.motionRenderer.animateStep(accumulatedStep, 600, this.viewport);
+    // Primary: Flick / Latted-style Video Scene Renderer (real video clips + Ken Burns photography + kinetic captions)
+    if (this.ctx && this.canvasEl) {
+      const w = this.canvasEl.clientWidth || this.canvasEl.width || 900;
+      const h = this.canvasEl.clientHeight || this.canvasEl.height || 560;
+      this.videoSceneRenderer.renderFrame(
+        this.ctx,
+        w,
+        h,
+        step,
+        this.currentStepIndex,
+        this.currentSteps.length,
+        this.videoCurrentTime
+      );
       return;
-    }
-
-    // Secondary: Rough.js organic chalk sketching animation
-    if (this.renderEngine === 'rough') {
-      this.roughRenderer.animateStep(accumulatedStep, 450, this.viewport);
-      return;
-    }
-
-    // Secondary 2: Skia GPU
-    if (this.skiaRenderer.hasSurface()) {
-      try {
-        this.skiaRenderer.animateStep(accumulatedStep, 450);
-        return;
-      } catch (err) {
-        console.warn('Skia animation failed, falling back to 2D:', err);
-      }
     }
 
     // Fallback: Canvas 2D
@@ -1182,14 +1170,20 @@ export class BlackboardView {
         }
       }
 
-      if (this.renderEngine === 'motion' && this.motionRenderer.isAvailable()) {
-        const accumulated = this.getAccumulatedStep(this.currentStepIndex);
-        if (
-          accumulated.elements?.some(
-            (el) => !!el.animate || !!el.animateTangent || el.type === 'morph'
-          )
-        ) {
-          this.motionRenderer.renderFrameAtTime(accumulated, this.videoCurrentTime, this.viewport, 1.0);
+      if (this.ctx && this.canvasEl && this.currentSteps.length > 0) {
+        const currentStep = this.currentSteps[this.currentStepIndex];
+        if (currentStep) {
+          const w = this.canvasEl.clientWidth || this.canvasEl.width || 900;
+          const h = this.canvasEl.clientHeight || this.canvasEl.height || 560;
+          this.videoSceneRenderer.renderFrame(
+            this.ctx,
+            w,
+            h,
+            currentStep,
+            this.currentStepIndex,
+            this.currentSteps.length,
+            this.videoCurrentTime
+          );
         }
       }
 

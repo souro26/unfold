@@ -119,7 +119,7 @@ describe('AgentOrchestrator Multi-Layer Reasoning System', () => {
     expect(finalPrompt).toContain('[UNFOLD MULTI-LAYER REASONING TRACE]');
     expect(finalPrompt).toContain('IDENTIFIED DOMAIN: MATHEMATICS');
     expect(finalPrompt).toContain('CORE MENTAL MODEL:');
-    expect(finalPrompt).toContain('SPATIAL BLUEPRINT CONSTRAINTS');
+    expect(finalPrompt).toContain('VIDEO SHORT DESIGN (FLICK / LATTED TEACHING STYLE)');
     expect(finalPrompt).toContain('INSTRUCTIONS FOR DRAWING AGENT');
   });
 

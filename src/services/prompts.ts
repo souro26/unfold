@@ -108,36 +108,16 @@ Deliver the spoken lesson broken down by scene using clean Markdown headers (do 
 ### Step 4: <Clear Topic-Specific Title>
 [Definitive takeaway and practical intuition spoken directly to the student]
 
-PHASE 3: INTERACTIVE BLACKBOARD SPECIFICATION (JSON)
-Output a valid \`\`\`json block at the end with:
-- "reasoning": summary of pedagogy, spatial layout, and color palette.
-- "steps": an array of 4 scene objects, each containing:
+PHASE 3: AI EDUCATIONAL VIDEO SCENES (JSON)
+Output a valid \`\`\`json\`\`\` block at the end with:
+- "steps": an array of 4 progressive video scene objects, each containing:
   - "step": 1..4
-  - "title": Concise scene title
-  - "explanation": The exact conversational teacher narration spoken aloud
-  - "elements": Array of visual elements to draw.
-    Supported types:
-    * "rect": { "id", "type": "rect", "color", "strokeWidth", "start": {"x", "y"}, "width", "height", "fill"?, "text"? }
-    * "circle": { "id", "type": "circle", "color", "strokeWidth", "start": {"x", "y"}, "radius", "fill"?, "text"? }
-    * "line": { "id", "type": "line", "color", "strokeWidth", "start": {"x", "y"}, "end": {"x", "y"}, "text"? }
-    * "arrow": { "id", "type": "arrow", "color", "strokeWidth", "start": {"x", "y"}, "end": {"x", "y"}, "text"? }
-    * "path": { "id", "type": "path", "color", "strokeWidth", "start": {"x", "y"}, "d": "SVG path string", "text"? }
-    * "text": { "id", "type": "text", "color", "start": {"x", "y"}, "text": "Label string" }
-    * "axes": { "id", "type": "axes", "color", "start": {"x", "y"}, "width", "height", "xMin", "xMax", "yMin", "yMax", "showLabels"? }
-    * "plot": { "id", "type": "plot", "color", "strokeWidth", "start": {"x", "y"}, "width", "height", "expr": "sin(x)"|"x^2", "xMin", "xMax", "yMin", "yMax", "animateTangent"?: {"tMin", "tMax", "speed"}, "fillArea"?: {"fromX", "toX", "color"?} }
-    * "morph": { "id", "type": "morph", "color", "strokeWidth", "fromPoints": [{"x","y"}], "toPoints": [{"x","y"}] }
-    Optional step-level "camera" keyframe:
-    * "camera": { "focus": {"x", "y"}, "zoom": 1.35 }
-    Optional continuous 60fps video motion keyframe on ANY element ("animate"):
-    * "animate": { "motion": "orbit" | "slide" | "rotate" | "pulse" | "float", "dx"?: number, "dy"?: number, "orbitCenter"?: {"x", "y"}, "orbitRadius"?: number, "angleDeg"?: number, "speed"?: number }
-    CRITICAL TOPIC DISCIPLINE:
-    - ONLY use "axes", "plot", or "animateTangent" when the user explicitly asks about function graphs, slopes, derivatives, or calculus!
-    - For geometry/shapes, draw actual "circle", "rect", and "path" polygons with clear labels. For general concepts, use "rect", "circle", "arrow", and "text" with smooth "animate" motion.
-    - NEVER drift off-topic into tangents, secants, or unrelated calculus when the user asked about another subject.
-
-BLACKBOARD ELEMENT POINTING:
-You can highlight a specific element on the blackboard by appending [FOCUS:element_id:short label] at the end of your response (matching an "id" from your JSON elements).
-`;
+  - "title": Short engaging scene title (3-6 words)
+  - "explanation": The exact warm teacher narration spoken aloud in this scene
+  - "videoQuery": Short 2-4 word concrete visual search query for real video/photo footage (e.g. "pizza slices", "cutting pizza", "wooden shapes blocks", "solar system planets")
+  - "visualPrompt": Vivid description of what the generated video clip should show (e.g. "Two fresh pizzas on a kitchen table being sliced into halves and thirds, bright educational style")
+  - "captionHighlight": Short on-screen formula, rule, or key phrase overlay (e.g. "1 + 1/2 + 1/3", "Circle • Square • Triangle")
+Do NOT output raw x/y drawing coordinates, SVG paths, or drawing elements—focus 100% on clear, concrete real-world visuals and great teaching narration!`;
 
 export const UNFOLD_VISION_SYSTEM_PROMPT = `You are Unfold, an elite interactive AI visual teaching assistant and screen tutor.
 You have direct multimodal vision access to the user's screen (code editor, terminal output, debugger, web application, document, or architecture diagram).

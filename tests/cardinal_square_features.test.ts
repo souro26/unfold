@@ -205,4 +205,35 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
     expect(mdParsed.steps[0].title).toBe('Meet the Circle');
     expect(mdParsed.steps[0].explanation).toContain('round like a wheel');
   });
+
+  it('parses Flick/Latted videoQuery, visualPrompt, and captionHighlight scenes', () => {
+    const orchestrator = AgentOrchestrator.getInstance() as any;
+    const pedagogy = orchestrator.deconstructPedagogy('explain fractions with pizza');
+    const spatial = orchestrator.architectSpatialBlueprint(pedagogy);
+
+    const videoScriptResponse = [
+      '### Step 1: Cutting a Pizza in Half',
+      'Imagine you have one whole pizza and cut it right down the middle into 2 equal slices.',
+      '```json',
+      JSON.stringify({
+        steps: [
+          {
+            step: 1,
+            title: 'Cutting a Pizza in Half',
+            explanation: 'Imagine cutting a pizza into 2 equal slices.',
+            videoQuery: 'pizza slices',
+            visualPrompt: 'Fresh pizza on wooden table cut into two equal halves',
+            captionHighlight: '1/2 + 1/2 = 1 Whole',
+          },
+        ],
+      }),
+      '```',
+    ].join('\n');
+
+    const parsed = orchestrator.parseAgentPlan(videoScriptResponse, spatial);
+    expect(parsed.steps.length).toBe(1);
+    expect(parsed.steps[0].videoQuery).toBe('pizza slices');
+    expect(parsed.steps[0].visualPrompt).toContain('pizza');
+    expect(parsed.steps[0].captionHighlight).toBe('1/2 + 1/2 = 1 Whole');
+  });
 });

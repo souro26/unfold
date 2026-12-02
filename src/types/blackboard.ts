@@ -78,8 +78,17 @@ export interface BlackboardStep {
   title: string;
   explanation: string;
   code?: string;
+  /** Short 2-4 word search query for real video/photo footage (Flick/Latted style) */
+  videoQuery?: string;
+  /** Descriptive prompt for generative AI video */
+  visualPrompt?: string;
+  /** Short on-screen formula or key phrase overlay */
+  captionHighlight?: string;
+  /** Resolved video or image URL for this scene */
+  mediaUrl?: string;
+  mediaType?: 'video' | 'image' | 'none';
   takeaway?: string;
-  elements?: DrawingElement[];
+  elements: DrawingElement[];
   reasoning?: DeepReasoningMetadata | string;
   camera?: CameraKeyframe;
 }

@@ -51,7 +51,7 @@ describe('Unfold Master System Prompt & Proper Pipeline', () => {
       expect(UNFOLD_SYSTEM_PROMPT).toContain('STRICT 3-PHASE GENERATION PIPELINE');
       expect(UNFOLD_SYSTEM_PROMPT).toContain('PHASE 1: MULTI-LAYER DEEP REASONING (<reasoning> block)');
       expect(UNFOLD_SYSTEM_PROMPT).toContain('PHASE 2: PROGRESSIVE VISUAL LESSON (Markdown)');
-      expect(UNFOLD_SYSTEM_PROMPT).toContain('PHASE 3: INTERACTIVE BLACKBOARD SPECIFICATION (JSON)');
+      expect(UNFOLD_SYSTEM_PROMPT).toContain('PHASE 3: AI EDUCATIONAL VIDEO SCENES (JSON)');
     });
   });
 

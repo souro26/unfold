@@ -266,8 +266,8 @@ export class AgentOrchestrator {
     // Universal Context Merging across turns
     const resolvedPrompt = (isFollowUp && priorSubject)
       ? (followUpType === 'simpler'
-          ? `${priorSubject} (explained in simpler intuitive terms with everyday analogies)`
-          : `${priorSubject} (${cleanPrompt})`)
+        ? `${priorSubject} (explained in simpler intuitive terms with everyday analogies)`
+        : `${priorSubject} (${cleanPrompt})`)
       : cleanPrompt;
 
     const p = resolvedPrompt.toLowerCase();
@@ -1369,24 +1369,19 @@ export class AgentOrchestrator {
   public synthesizeDrawingPrompt(
     rawPrompt: string,
     pedagogy: PedagogySpec,
-    spatial: SpatialBlueprint,
+    _spatial: SpatialBlueprint,
     history?: Message[]
   ): string {
-    const layoutOverview = spatial.stepBlueprints
-      .map(
-        (s) => `Step ${s.stepNumber} [${s.title}]:\n  Visual Focal Points: ${s.elements.map((e) => e.id + (e.text ? ` ("${e.text}")` : '')).join(', ')}`
-      )
-      .join('\n');
 
     const conversationContext = history && history.length > 0
       ? `\nONGOING TUTORIAL DIALOGUE HISTORY (Maintain continuous conversational memory across turns):\n` +
-        history
-          .slice(-6)
-          .map((m) => {
-            let clean = m.content.replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '').replace(/```(?:json)?[\s\S]*?```/gi, '').trim();
-            return `${m.role === 'user' ? 'Student' : 'Master Teacher'}: "${clean.slice(0, 300)}"`;
-          })
-          .join('\n') + '\n'
+      history
+        .slice(-6)
+        .map((m) => {
+          let clean = m.content.replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '').replace(/```(?:json)?[\s\S]*?```/gi, '').trim();
+          return `${m.role === 'user' ? 'Student' : 'Master Teacher'}: "${clean.slice(0, 300)}"`;
+        })
+        .join('\n') + '\n'
       : '';
 
     const learnerMemory = LearnerContextStore.getInstance().formatContextSummary(5);
@@ -1395,21 +1390,16 @@ export class AgentOrchestrator {
       : '';
     const learnerProfileSection = `\n${formatLearnerProfilePrompt(loadLearnerProfile())}\n`;
 
-    const isGenericBlueprint = spatial.stepBlueprints.some((s) =>
-      s.elements.some((e) => e.id === 'entity_a' && e.text === 'Core Idea')
-    );
-
-    const blueprintGuidance = isGenericBlueprint
-      ? `CUSTOM VISUAL DESIGN (NO TEMPLATES):
-Design 4 custom blackboard scenes 100% tailored to "${rawPrompt}". Draw real, concrete visual examples (e.g., if shapes: circle, square, rectangle, triangle; if numbers: number line, dot groups; if science/history/writing: labeled diagrams, flows, or examples). NEVER use generic labels like "Core Idea", "Subject A", or "Context B".`
-      : `UNIVERSAL 4-SCENE CONTINUOUS WHITEBOARD PEDAGOGY:
-${pedagogy.progressionStages.map((p) => `Scene ${p.stageNumber} [${p.title}]:\n  - Objective: ${p.objective}`).join('\n\n')}
-
-SPATIAL BLUEPRINT CONSTRAINTS (Canvas 900x560):
-- Origin: (${spatial.coordinateFrame.origin.x}, ${spatial.coordinateFrame.origin.y})
-- Semantic Color Palette: Cyan (${spatial.colorPalette.primary}), Emerald (${spatial.colorPalette.secondary}), Violet (${spatial.colorPalette.accent}), Orange (${spatial.colorPalette.auxiliary}), Coral (${spatial.colorPalette.highlight})
-- Planned Layout Sequence:
-${layoutOverview}`;
+    const blueprintGuidance = `VIDEO SHORT DESIGN (FLICK / LATTED TEACHING STYLE):
+Design 4 progressive educational video scenes 100% tailored to "${rawPrompt}".
+For EACH scene in your \`\`\`json\`\`\` block, provide:
+- "step": 1..4
+- "title": Short engaging scene title
+- "explanation": Warm spoken teacher narration for this scene
+- "videoQuery": Concrete 2-4 word search query for real video/photo footage (e.g., if teaching fractions with pizza: "pizza slices", "cutting pizza")
+- "visualPrompt": Vivid description of the real-world video clip to generate for this scene
+- "captionHighlight": Short key phrase or formula badge overlaid on the video
+Do NOT output x/y coordinates, SVG paths, or drawing elements—only output the 4 video scenes!`;
 
     return `[UNFOLD MULTI-LAYER REASONING TRACE]
 ${conversationContext}${learnerMemorySection}${learnerProfileSection}
@@ -1518,6 +1508,13 @@ INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
             step: stepNum,
             title: s.title || mdEntry?.title || fallbackSpatial.stepBlueprints[idx]?.title || `Step ${stepNum}`,
             explanation,
+            videoQuery:
+              typeof s.videoQuery === 'string' && s.videoQuery.trim()
+                ? s.videoQuery.trim()
+                : (s.title || mdEntry?.title || '').trim(),
+            visualPrompt: typeof s.visualPrompt === 'string' ? s.visualPrompt.trim() : undefined,
+            captionHighlight:
+              typeof s.captionHighlight === 'string' ? s.captionHighlight.trim() : undefined,
             elements: normalizedElements,
           };
         });
@@ -1539,6 +1536,7 @@ INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
           step: stepNum,
           title: entry.title || fb?.title || `Step ${stepNum}`,
           explanation: entry.text,
+          videoQuery: entry.title || fb?.title || '',
           elements: fb?.elements || [],
         };
       });
@@ -1598,7 +1596,7 @@ INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
             if (candidate && (candidate.title || candidate.elements || candidate.explanation)) {
               recovered.push(candidate);
             }
-          } catch {}
+          } catch { }
           objStart = -1;
         }
       }
