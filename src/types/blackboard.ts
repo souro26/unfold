@@ -73,6 +73,13 @@ export interface DeepReasoningMetadata {
   rawJson?: string;
 }
 
+export type VisualProp =
+  | { kind: 'emoji'; icon: string; count?: number; label?: string }
+  | { kind: 'fraction'; numerator: number; denominator: number; icon?: string; label?: string }
+  | { kind: 'shape'; shape: 'circle' | 'square' | 'rectangle' | 'triangle' | 'pentagon'; label?: string; color?: string }
+  | { kind: 'operator'; symbol: string }
+  | { kind: 'badge'; text: string; color?: string };
+
 export interface BlackboardStep {
   step: number;
   title: string;
@@ -84,6 +91,8 @@ export interface BlackboardStep {
   visualPrompt?: string;
   /** Short on-screen formula or key phrase overlay */
   captionHighlight?: string;
+  /** Structured 3Blue1Brown-style animated props for this scene (apples, pizza slices, shapes, operators) */
+  visualProps?: VisualProp[];
   /** Resolved video or image URL for this scene */
   mediaUrl?: string;
   mediaType?: 'video' | 'image' | 'none';

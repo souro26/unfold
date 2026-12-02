@@ -184,9 +184,9 @@ export async function handleGenerateVideoRequest(request: Request): Promise<Resp
     }
   }
 
-  // Tier 3: Wikimedia Commons Video / Photo (100% free, no API key needed)
+  // Tier 3: Wikimedia Commons Video clips only (skip random real-world still photos so animated 3B1B stage shines)
   const wikiHit = await searchWikimediaMedia(query);
-  if (wikiHit) {
+  if (wikiHit && wikiHit.mediaType === 'video') {
     return jsonResponse(200, wikiHit, corsHeaders);
   }
 

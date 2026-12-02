@@ -271,33 +271,12 @@ export class StreamClient {
 
       if (res.ok) {
         const data = await res.json().catch(() => null);
-        if (data?.url && (data.mediaType === 'video' || data.mediaType === 'image')) {
+        if (data?.url && data.mediaType === 'video') {
           return {
             mediaType: data.mediaType,
             url: data.url,
             source: String(data.source || 'proxy'),
           };
-        }
-      }
-    } catch {}
-
-    // Direct client-side Wikimedia Commons fallback (useful when running plain Vite dev server without /api/*)
-    try {
-      const imgRes = await this.fetchImpl(
-        `https://commons.wikimedia.org/w/api.php?action=query&origin=*&generator=search&gsrsearch=${encodeURIComponent(
-          cleanQuery
-        )}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|mime&iiurlwidth=1280&format=json`,
-        { signal }
-      );
-      if (imgRes.ok) {
-        const imgData: any = await imgRes.json();
-        const pages = Object.values(imgData?.query?.pages || {}) as any[];
-        for (const page of pages) {
-          const info = page?.imageinfo?.[0];
-          const mime = String(info?.mime || '');
-          if (info?.url && (mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp')) {
-            return { mediaType: 'image', url: info.thumburl || info.url, source: 'wikimedia-direct' };
-          }
         }
       }
     } catch {}

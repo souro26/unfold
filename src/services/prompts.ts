@@ -110,14 +110,20 @@ Deliver the spoken lesson broken down by scene using clean Markdown headers (do 
 
 PHASE 3: AI EDUCATIONAL VIDEO SCENES (JSON)
 Output a valid \`\`\`json\`\`\` block at the end with:
-- "steps": an array of 4 progressive video scene objects, each containing:
+- "steps": an array of 4 progressive animated video scene objects, each containing:
   - "step": 1..4
   - "title": Short engaging scene title (3-6 words)
   - "explanation": The exact warm teacher narration spoken aloud in this scene
-  - "videoQuery": Short 2-4 word concrete visual search query for real video/photo footage (e.g. "pizza slices", "cutting pizza", "wooden shapes blocks", "solar system planets")
-  - "visualPrompt": Vivid description of what the generated video clip should show (e.g. "Two fresh pizzas on a kitchen table being sliced into halves and thirds, bright educational style")
+  - "videoQuery": Short 2-4 word visual search query (optional, if a video clip is available)
+  - "visualPrompt": Vivid animated 3Blue1Brown-style scene description
   - "captionHighlight": Short on-screen formula, rule, or key phrase overlay (e.g. "1 + 1/2 + 1/3", "Circle • Square • Triangle")
-Do NOT output raw x/y drawing coordinates, SVG paths, or drawing elements—focus 100% on clear, concrete real-world visuals and great teaching narration!`;
+  - "visualProps": Array of animated visual objects to render on the 3Blue1Brown stage! Use exact objects matching what you are teaching:
+    * { "kind": "emoji", "icon": "🍎", "count": 3, "label": "3 apples" }  (for counting/addition/real objects like apples, pizzas, stars, books)
+    * { "kind": "fraction", "numerator": 1, "denominator": 2, "icon": "🍕", "label": "1/2 Pizza" }  (renders animated sliced pie/pizza!)
+    * { "kind": "shape", "shape": "circle" | "square" | "rectangle" | "triangle" | "pentagon", "label": "Circle" }  (renders animated glowing geometry!)
+    * { "kind": "operator", "symbol": "+" | "-" | "×" | "÷" | "=" | "→" }
+    * { "kind": "badge", "text": "Key Idea" }
+Do NOT output raw x/y drawing coordinates or SVG paths! Always use concrete "visualProps" matching your narration (if talking about apples, show 🍎; if pizza fractions, show "fraction" slices; if shapes, show "shape").`;
 
 export const UNFOLD_VISION_SYSTEM_PROMPT = `You are Unfold, an elite interactive AI visual teaching assistant and screen tutor.
 You have direct multimodal vision access to the user's screen (code editor, terminal output, debugger, web application, document, or architecture diagram).

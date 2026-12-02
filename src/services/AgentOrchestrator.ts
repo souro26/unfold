@@ -1390,16 +1390,16 @@ export class AgentOrchestrator {
       : '';
     const learnerProfileSection = `\n${formatLearnerProfilePrompt(loadLearnerProfile())}\n`;
 
-    const blueprintGuidance = `VIDEO SHORT DESIGN (FLICK / LATTED TEACHING STYLE):
-Design 4 progressive educational video scenes 100% tailored to "${rawPrompt}".
+    const blueprintGuidance = `VIDEO SHORT DESIGN (3BLUE1BROWN ANIMATED TEACHING STYLE):
+Design 4 progressive animated video scenes 100% tailored to "${rawPrompt}".
 For EACH scene in your \`\`\`json\`\`\` block, provide:
 - "step": 1..4
 - "title": Short engaging scene title
 - "explanation": Warm spoken teacher narration for this scene
-- "videoQuery": Concrete 2-4 word search query for real video/photo footage (e.g., if teaching fractions with pizza: "pizza slices", "cutting pizza")
-- "visualPrompt": Vivid description of the real-world video clip to generate for this scene
-- "captionHighlight": Short key phrase or formula badge overlaid on the video
-Do NOT output x/y coordinates, SVG paths, or drawing elements—only output the 4 video scenes!`;
+- "visualPrompt": Vivid animated scene description
+- "captionHighlight": Short key phrase or formula badge overlaid on screen
+- "visualProps": Array of animated visual props matching your narration (e.g. emoji groups like { "kind": "emoji", "icon": "🍎", "count": 3, "label": "3 apples" }, fraction pies like { "kind": "fraction", "numerator": 1, "denominator": 2, "icon": "🍕", "label": "1/2" }, geometric shapes like { "kind": "shape", "shape": "triangle", "label": "Triangle" }, operators like { "kind": "operator", "symbol": "+" }, or badges like { "kind": "badge", "text": "..." }).
+Do NOT output x/y coordinates or SVG paths—only output the 4 animated scenes with concrete visualProps!`;
 
     return `[UNFOLD MULTI-LAYER REASONING TRACE]
 ${conversationContext}${learnerMemorySection}${learnerProfileSection}
@@ -1515,6 +1515,7 @@ INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
             visualPrompt: typeof s.visualPrompt === 'string' ? s.visualPrompt.trim() : undefined,
             captionHighlight:
               typeof s.captionHighlight === 'string' ? s.captionHighlight.trim() : undefined,
+            visualProps: Array.isArray(s.visualProps) ? s.visualProps : undefined,
             elements: normalizedElements,
           };
         });
