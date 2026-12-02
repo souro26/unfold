@@ -748,6 +748,10 @@ export class AgentOrchestrator {
       text: '#f8f8f2', // Crisp Chalk White
     };
 
+    if (/(basic\s+shapes|shapes|circle|square|triangle|rectangle|polygon)/i.test(pedagogy.concept) && !/tangent|derivative|calculus/i.test(pedagogy.concept)) {
+      return this.buildBasicShapesSpatialBlueprint(origin, palette, pedagogy);
+    }
+
     if (pedagogy.domain === 'mathematics' && /(function|mapping|domain|codomain)/i.test(pedagogy.concept)) {
       return this.buildMathFunctionSpatialBlueprint(origin, palette, pedagogy);
     }
@@ -1262,53 +1266,99 @@ export class AgentOrchestrator {
     };
   }
 
-  private buildGeneralSpatialBlueprint(origin: Point, palette: any, pedagogy: PedagogySpec): SpatialBlueprint {
-    // Universal Clean Layout Blueprint:
-    // Header Zone: y = 65 .. 120 (Title badges, context callouts)
-    // Main Focal Zone: y = 160 .. 380 (Spaced horizontally across x = 140 .. 760)
-    // Footer Takeaway Zone: y = 415 .. 475 (Takeaway summary card)
-
-    // Scene 1: Baseline Entities & Context Setup
+  private buildBasicShapesSpatialBlueprint(origin: Point, palette: any, _pedagogy: PedagogySpec): SpatialBlueprint {
     const step1: DrawingElement[] = [
-      // Primary Subject on the Left
-      { id: 'entity_a', type: 'rect', color: palette.primary, strokeWidth: 2.5, start: { x: 150, y: 170 }, width: 220, height: 150, text: `${pedagogy.concept}: Subject A` },
-      // Interacting Target / Environment on the Right
-      { id: 'entity_b', type: 'rect', color: palette.secondary, strokeWidth: 2.5, start: { x: 530, y: 170 }, width: 220, height: 150, text: `${pedagogy.concept}: Context B` },
-      // Title badge in Header Zone
-      { id: 'badge_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 120, y: 65 }, width: 340, height: 45, text: `${pedagogy.concept}: Foundation` },
+      { id: 'shapes_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 250, y: 60 }, width: 400, height: 45, text: 'Basic 2D Shapes Around Us' },
+      { id: 'shape_circle', type: 'circle', color: palette.primary, fill: 'rgba(0, 240, 255, 0.12)', strokeWidth: 3, start: { x: 230, y: 260 }, radius: 65, text: 'Circle (0 corners)' },
     ];
 
-    // Scene 2: The Core Mechanism in Action
     const step2: DrawingElement[] = [
       ...step1,
-      // Operational Arrow across the center gap (x: 375 to 525)
-      { id: 'mechanism_arrow', type: 'arrow', color: palette.accent, strokeWidth: 3.5, start: { x: 375, y: 245 }, end: { x: 525, y: 245 }, text: 'Active Process' },
-      // Central indicator dot
-      { id: 'center_indicator', type: 'circle', color: palette.highlight, strokeWidth: 2.5, start: { x: 450, y: 200 }, radius: 18, text: 'Action' },
+      { id: 'shape_square', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.12)', strokeWidth: 3, start: { x: 385, y: 195 }, width: 130, height: 130, text: 'Square (4 equal sides)' },
     ];
 
-    // Scene 3: Critical Contrast & Counterexamples
     const step3: DrawingElement[] = [
       ...step2,
-      // Contrast Badge in Header Zone on the right
-      { id: 'contrast_badge', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.12)', strokeWidth: 1.5, start: { x: 500, y: 65 }, width: 300, height: 45, text: 'Contrast: Key Distinction' },
+      {
+        id: 'shape_triangle',
+        type: 'path',
+        color: palette.accent,
+        fill: 'rgba(189, 147, 249, 0.14)',
+        strokeWidth: 3,
+        start: { x: 670, y: 195 },
+        d: 'M 670 195 L 745 325 L 595 325 Z',
+        text: 'Triangle (3 sides)',
+      },
     ];
 
-    // Scene 4: Definitive Takeaway Rule Card
     const step4: DrawingElement[] = [
       ...step3,
-      // Takeaway Card in Footer Zone
-      { id: 'summary_card', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.15)', strokeWidth: 2, start: { x: 180, y: 415 }, width: 540, height: 55, text: `Key Principle: Core Invariant for ${pedagogy.concept}` },
+      { id: 'shapes_takeaway', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.14)', strokeWidth: 2, start: { x: 160, y: 415 }, width: 580, height: 55, text: 'Count the sides and corners to name any shape!' },
     ];
 
     return {
       coordinateFrame: { origin, width: 900, height: 560, showAxes: false },
       colorPalette: palette,
       stepBlueprints: [
-        { stepNumber: 1, title: pedagogy.progressionStages[0]?.title || 'Visual Foundation', explanation: pedagogy.progressionStages[0]?.narrationScript || '', elements: step1 },
-        { stepNumber: 2, title: pedagogy.progressionStages[1]?.title || 'Core Mechanism', explanation: pedagogy.progressionStages[1]?.narrationScript || '', elements: step2 },
-        { stepNumber: 3, title: pedagogy.progressionStages[2]?.title || 'Critical Contrast', explanation: pedagogy.progressionStages[2]?.narrationScript || '', elements: step3 },
-        { stepNumber: 4, title: pedagogy.progressionStages[3]?.title || 'Definitive Takeaway', explanation: pedagogy.progressionStages[3]?.narrationScript || '', elements: step4 },
+        {
+          stepNumber: 1,
+          title: 'The Circle — Round With No Corners',
+          explanation: 'A circle is completely round! It has no straight sides and zero sharp corners—just like a pizza or a bicycle wheel.',
+          elements: step1,
+        },
+        {
+          stepNumber: 2,
+          title: 'The Square — 4 Equal Sides',
+          explanation: 'A square has 4 straight sides that are all the exact same length, and 4 square corners—like a chessboard tile.',
+          elements: step2,
+        },
+        {
+          stepNumber: 3,
+          title: 'The Triangle — 3 Sides & 3 Corners',
+          explanation: 'Tri means three! Every triangle has 3 straight sides and 3 corners—like a slice of pizza or a yield sign.',
+          elements: step3,
+        },
+        {
+          stepNumber: 4,
+          title: 'How to Tell Shapes Apart',
+          explanation: 'You can always tell flat shapes apart by counting their sides and corners: 0 for a circle, 3 for a triangle, and 4 equal sides for a square!',
+          elements: step4,
+        },
+      ],
+    };
+  }
+
+  private buildGeneralSpatialBlueprint(origin: Point, palette: any, pedagogy: PedagogySpec): SpatialBlueprint {
+    const step1: DrawingElement[] = [
+      { id: 'entity_a', type: 'rect', color: palette.primary, strokeWidth: 2.5, start: { x: 150, y: 170 }, width: 220, height: 150, text: `Core Idea` },
+      { id: 'entity_b', type: 'rect', color: palette.secondary, strokeWidth: 2.5, start: { x: 530, y: 170 }, width: 220, height: 150, text: `Real-World Example` },
+      { id: 'badge_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 120, y: 65 }, width: 340, height: 45, text: `${pedagogy.concept}` },
+    ];
+
+    const step2: DrawingElement[] = [
+      ...step1,
+      { id: 'mechanism_arrow', type: 'arrow', color: palette.accent, strokeWidth: 3.5, start: { x: 375, y: 245 }, end: { x: 525, y: 245 }, text: 'How It Connects' },
+      { id: 'center_indicator', type: 'circle', color: palette.highlight, strokeWidth: 2.5, start: { x: 450, y: 200 }, radius: 18, text: 'Key Link' },
+    ];
+
+    const step3: DrawingElement[] = [
+      ...step2,
+      { id: 'contrast_badge', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.12)', strokeWidth: 1.5, start: { x: 500, y: 65 }, width: 300, height: 45, text: 'Compare & Contrast' },
+    ];
+
+    const step4: DrawingElement[] = [
+      ...step3,
+      { id: 'summary_card', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.15)', strokeWidth: 2, start: { x: 180, y: 415 }, width: 540, height: 55, text: `Big Takeaway: ${pedagogy.concept}` },
+    ];
+
+    return {
+      coordinateFrame: { origin, width: 900, height: 560, showAxes: false },
+      colorPalette: palette,
+      stepBlueprints: [
+        { stepNumber: 1, title: pedagogy.progressionStages[0]?.title || 'Starting Idea', explanation: pedagogy.progressionStages[0]?.narrationScript || '', elements: step1 },
+        { stepNumber: 2, title: pedagogy.progressionStages[1]?.title || 'How It Works', explanation: pedagogy.progressionStages[1]?.narrationScript || '', elements: step2 },
+        { stepNumber: 3, title: pedagogy.progressionStages[2]?.title || 'Compare Examples', explanation: pedagogy.progressionStages[2]?.narrationScript || '', elements: step3 },
+        { stepNumber: 4, title: pedagogy.progressionStages[3]?.title || 'Big Takeaway', explanation: pedagogy.progressionStages[3]?.narrationScript || '', elements: step4 },
       ],
     };
   }

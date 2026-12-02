@@ -958,6 +958,42 @@
   margin-bottom: 6px;
 }
 
+.message-text,
+.message-text * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.message-header-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.message-action-btn {
+  border: 1px solid #e2ddd3;
+  background: #faf8f4;
+  color: #57534e;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.message-action-btn:hover {
+  background: #eae3f7;
+  color: #3b2667;
+}
+
+.message-action-btn.active {
+  background: #ddefe7;
+  border-color: #b7decb;
+  color: #14533c;
+}
+
 .message-attachment-badge {
   display: inline-flex;
   align-items: center;

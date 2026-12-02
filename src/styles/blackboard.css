@@ -31,6 +31,8 @@ body.agent-panel-open .visualization-overlay {
 }
 
 .viz-header {
+  position: relative;
+  z-index: 300;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -130,12 +132,12 @@ body.agent-panel-open .visualization-overlay {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  background: #18181e;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e6dfd3;
+  border-radius: 12px;
   padding: 6px;
-  min-width: 190px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  min-width: 210px;
+  box-shadow: 0 12px 32px rgba(28, 25, 23, 0.16);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -151,10 +153,11 @@ body.agent-panel-open .visualization-overlay {
 .export-menu-item {
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 8px 12px;
-  color: var(--text-secondary);
+  color: #1c1917;
   font-size: 13px;
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition: all 0.15s;
@@ -164,8 +167,8 @@ body.agent-panel-open .visualization-overlay {
 }
 
 .export-menu-item:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background: #eae3f7;
+  color: #3b2667;
 }
 
 .viz-body {

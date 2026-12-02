@@ -521,6 +521,15 @@ export class App {
         <div class="message-header">
           <span class="role">${msg.role === 'user' ? 'You' : 'Unfold'}</span>
           <span class="time">${formattedTime}</span>
+          ${
+            msg.role === 'assistant'
+              ? `<div class="message-header-actions">
+                  <button type="button" class="message-action-btn message-copy-btn" title="Copy response">Copy</button>
+                  <button type="button" class="message-action-btn message-rate-btn" data-rating="up" title="Helpful response">👍</button>
+                  <button type="button" class="message-action-btn message-rate-btn" data-rating="down" title="Needs improvement">👎</button>
+                </div>`
+              : ''
+          }
         </div>
         <div class="message-text">${renderMarkdown(
           msg.role === 'assistant'
@@ -530,7 +539,35 @@ export class App {
       </div>
     `;
 
-    // Attach copy button listeners for code blocks
+    // Attach copy button listeners for code blocks & full assistant message
+    const copyMsgBtn = div.querySelector('.message-copy-btn') as HTMLButtonElement | null;
+    copyMsgBtn?.addEventListener('click', () => {
+      const textEl = div.querySelector('.message-text') as HTMLElement | null;
+      const toCopy = textEl?.innerText?.trim() || extractUserFacingAnswer(msg.content) || msg.content;
+      navigator.clipboard?.writeText(toCopy).catch(() => {});
+      copyMsgBtn.textContent = 'Copied!';
+      setTimeout(() => {
+        copyMsgBtn.textContent = 'Copy';
+      }, 1800);
+    });
+
+    div.querySelectorAll<HTMLButtonElement>('.message-rate-btn').forEach((rateBtn) => {
+      rateBtn.addEventListener('click', () => {
+        const rating = rateBtn.dataset.rating || 'up';
+        div.querySelectorAll('.message-rate-btn').forEach((b) => b.classList.remove('active'));
+        rateBtn.classList.add('active');
+        try {
+          const existing = JSON.parse(localStorage.getItem('unfold_rlhf_feedback') || '[]');
+          existing.push({
+            timestamp: Date.now(),
+            rating,
+            excerpt: (div.querySelector('.message-text')?.textContent || msg.content).slice(0, 300),
+          });
+          localStorage.setItem('unfold_rlhf_feedback', JSON.stringify(existing.slice(-100)));
+        } catch {}
+      });
+    });
+
     div.querySelectorAll('.copy-code-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const code = (btn as HTMLElement).dataset.code || '';
