@@ -190,7 +190,7 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
     const parsed = orchestrator.parseAgentPlan(truncatedResponse, spatial);
     expect(parsed.steps.length).toBe(1);
     expect(parsed.steps[0].title).toBe('Counting Dots');
-    expect(parsed.steps[0].explanation).toContain('apples or dots');
+    expect(parsed.steps[0].explanation).toBe('Count the dots!');
 
     const markdownOnlyResponse = [
       '### Step 1: Meet the Circle',

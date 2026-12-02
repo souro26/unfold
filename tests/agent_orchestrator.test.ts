@@ -120,7 +120,7 @@ describe('AgentOrchestrator Multi-Layer Reasoning System', () => {
     expect(finalPrompt).toContain('IDENTIFIED DOMAIN: MATHEMATICS');
     expect(finalPrompt).toContain('CORE MENTAL MODEL:');
     expect(finalPrompt).toContain('VIDEO SHORT DESIGN (3BLUE1BROWN ANIMATED TEACHING STYLE)');
-    expect(finalPrompt).toContain('INSTRUCTIONS FOR DRAWING AGENT');
+    expect(finalPrompt).toContain('INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER');
   });
 
   it('Executes the multi-layer pipeline behind the scenes with live layer progress callbacks', async () => {

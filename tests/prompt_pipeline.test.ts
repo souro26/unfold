@@ -9,9 +9,9 @@ describe('Unfold Master System Prompt & Proper Pipeline', () => {
   describe('1. Master System Prompt Architecture & Directives', () => {
     it('enforces 3Blue1Brown & Feynman pedagogical philosophy', () => {
       expect(UNFOLD_SYSTEM_PROMPT).toContain('3BLUE1BROWN / FEYNMAN / KHAN ACADEMY STANDARD');
-      expect(UNFOLD_SYSTEM_PROMPT).toContain('NEVER START WITH ABSTRACT FORMULAS');
-      expect(UNFOLD_SYSTEM_PROMPT).toContain('STREAMED WHITEBOARD VIDEO');
-      expect(UNFOLD_SYSTEM_PROMPT).toContain('CONVERSATIONAL TEACHER VOICE');
+      expect(UNFOLD_SYSTEM_PROMPT).toContain('NEVER START WITH ABSTRACT DEFINITIONS OR FORMULAS');
+      expect(UNFOLD_SYSTEM_PROMPT).toContain('SEPARATE CHAT READING FROM SPOKEN VOICEOVER');
+      expect(UNFOLD_SYSTEM_PROMPT).toContain('spoken video voiceover');
       expect(UNFOLD_SYSTEM_PROMPT).toContain('STRICTLY FORBIDDEN: Developer or engineering commands');
     });
 

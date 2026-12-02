@@ -1409,28 +1409,15 @@ CORE MENTAL MODEL: ${pedagogy.coreIntuition}
 
 ${blueprintGuidance}
 
-INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
-1. DELIVER A MASTER-TEACHER LESSON:
-   Your spoken narration (both in Markdown headers ### Step X: and in the JSON "explanation" field) MUST BE LITERALLY WHAT A MASTER TEACHER (like 3Blue1Brown or Feynman) SPEAKS ALOUD DIRECTLY TO A STUDENT at the blackboard.
-   - Speak in the warm, conversational second person: "Look at the board: we start with...", "Notice what happens when...", "Why does this matter? Because...".
-   - DOMAIN CONSISTENCY: If the domain is MATHEMATICS, NEVER speak about Python, \`def\`, coding variables, or software syntax! Teach the pure mathematical intuition, sets, mappings, curves, or geometry.
-   - EMOTIONAL PAUSES & PACING: Punctuate your speech naturally with questions (?), exclamations (!), and commas (,). The speech engine pauses and modulates pitch on punctuation to produce warm, human pacing.
-   - NEVER use robotic developer engineering commands (like "Establish entity...", "Render diagram...").
-   - Do NOT worry about video or narration length: make each step's spoken explanation as rich, complete, and thorough as necessary to genuinely teach the concept.
-
-2. DRAW SPREAD OUT, MEANINGFUL FIGURES ACROSS THE FULL SCREEN:
-   - SPREAD ACROSS THE CANVAS: Use the full horizontal width (X from 100 to 800) and height (Y from 65 to 480). DO NOT bunch everything into the top-left corner!
-   - STRICT NON-OVERLAPPING ZONES:
-     * TOP ZONE (Y = 65..120): Title badges, context callouts, or contrast tags.
-     * CENTER FOCAL ZONE (Y = 150..390): Main diagram shapes, bodies, curves, arrows, or interacting nodes.
-     * BOTTOM FOOTER ZONE (Y = 415..480): Definitive takeaway cards, formulas, or invariant rules.
-     * NEVER draw cards, text, or arrows directly on top of other shapes!
-   - Every shape drawn MUST have conceptual integrity for whatever topic is being taught (physics bodies & force vectors, mathematical curves & tangents, software service nodes & protocol arrows, biological systems & process flows, or everyday mechanisms).
-
-3. CONTINUOUS WHITEBOARD SCENES:
-   - Each step in your JSON array represents the full visual state of the blackboard for that scene.
-   - Assign clean, consistent IDs so updated elements transition smoothly without duplicating or cluttering the canvas.
-4. Keep <reasoning> ultra-brief (3 short bullets max) so you have full token budget to output all 4 Markdown steps AND the complete, valid \`\`\`json\`\`\` block with matching "explanation" audio and visual "elements".
+INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
+1. TEACH LIKE A REAL HUMAN:
+   - Start with a concrete, relatable story or physical example BEFORE naming the formal definition (e.g., for division: "Let's say you have 3 apples and 2 friends...").
+   - Adapt every word and example strictly to the student's LEARNER LEVEL and TEACHING STYLE above.
+2. SEPARATE CHAT READING FROM VIDEO VOICEOVER:
+   - Markdown (### Step 1..4): Clean, structured reading notes for the chat panel.
+   - JSON "explanation": Natural, conversational spoken voiceover describing what is happening on the video screen in that scene—DO NOT repeat the chat text word-for-word!
+   - NEVER use robotic developer commands ("Establish entity...", "Render diagram...").
+3. Keep <reasoning> ultra-brief (3 short bullets max) so you have full token budget for all 4 Markdown steps AND the complete \`\`\`json\`\`\` block with "visualProps", "captionHighlight", and spoken "explanation".
 5. In your \`\`\`json block, provide the 4 progressive steps with explicit coordinates ("rect", "circle", "line", "arrow", "path", "text") matching the canvas layout, and the full spoken teacher script in "explanation".`;
   }
 
@@ -1486,9 +1473,11 @@ INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
         const steps: BlackboardStep[] = stepsList.map((s: any, idx: number) => {
           const stepNum = s.step || idx + 1;
           const mdEntry = stepMarkdownMap.get(stepNum);
+          // Keep JSON "explanation" as the dedicated spoken video voiceover (separate from chat reading text),
+          // only falling back to Markdown if JSON explanation is missing or robotic.
           const isJsonRobotic = /^(establish|present|show|create|draw|display|render)\s+/i.test(s.explanation || '');
-          let explanation = s.explanation || s.description || '';
-          if (mdEntry?.text && (isJsonRobotic || mdEntry.text.length > explanation.length)) {
+          let explanation = (s.explanation || s.description || '').trim();
+          if ((!explanation || isJsonRobotic) && mdEntry?.text) {
             explanation = mdEntry.text;
           }
           if (!explanation) {
