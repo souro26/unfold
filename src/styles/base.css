@@ -1,18 +1,25 @@
 :root {
-  --bg-primary: #212121;
-  --bg-secondary: #171717;
-  --bg-tertiary: #1A1A1A;
-  --bg-hover: #2A2A2A;
-  --border-color: #333333;
-  --border-focus: #00d4aa;
-  --text-primary: #ECECEC;
-  --text-secondary: #A0A0A0;
-  --text-muted: #666666;
-  --accent-color: #00d4aa;
-  --accent-glow: rgba(0, 212, 170, 0.2);
+  /* Stitch Obsidian Vector Design System */
+  --bg-primary: #07090d;
+  --bg-secondary: #0b0d12;
+  --bg-tertiary: #0d1017;
+  --bg-elevated: #131823;
+  --bg-hover: rgba(255, 255, 255, 0.045);
+  --border-color: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-focus: #10b981;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent-color: #10b981;
+  --accent-bright: #4edea3;
+  --accent-cyan: #06b6d4;
+  --accent-glow: rgba(16, 185, 129, 0.22);
+  --cyan-glow: rgba(6, 182, 212, 0.2);
   --danger-color: #ff6b6b;
-  --danger-bg: rgba(255, 107, 107, 0.15);
-  --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --danger-bg: rgba(255, 107, 107, 0.14);
+  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {
