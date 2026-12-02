@@ -1,23 +1,27 @@
 :root {
-  /* Stitch Obsidian Vector Design System */
-  --bg-primary: #07090d;
-  --bg-secondary: #0b0d12;
-  --bg-tertiary: #0d1017;
-  --bg-elevated: #131823;
-  --bg-hover: rgba(255, 255, 255, 0.045);
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-focus: #10b981;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --accent-color: #10b981;
-  --accent-bright: #4edea3;
-  --accent-cyan: #06b6d4;
-  --accent-glow: rgba(16, 185, 129, 0.22);
-  --cyan-glow: rgba(6, 182, 212, 0.2);
-  --danger-color: #ff6b6b;
-  --danger-bg: rgba(255, 107, 107, 0.14);
+  /* Wispr Flow Warm Pastel Design System */
+  --bg-primary: #FAF8F4;
+  --bg-secondary: #F3F0E9;
+  --bg-tertiary: #FFFFFF;
+  --bg-elevated: #FAF8F4;
+  --bg-hover: #EAE5DA;
+  --border-color: #E4DFD3;
+  --border-strong: #D2CCC0;
+  --border-focus: #8B7CC8;
+  --text-primary: #1C1B18;
+  --text-secondary: #5F5C54;
+  --text-muted: #938E84;
+  --accent-color: #6B9E8A;
+  --accent-bright: #5B8E7A;
+  --accent-pastel: #DDEFE7;
+  --pastel-lavender: #EAE3F7;
+  --pastel-lavender-ink: #6D5CA8;
+  --pastel-peach: #FBE9DA;
+  --pastel-sky: #E3EFF8;
+  --accent-glow: rgba(139, 124, 200, 0.16);
+  --cyan-glow: rgba(107, 158, 138, 0.14);
+  --danger-color: #D15B5B;
+  --danger-bg: #FCEAEA;
   --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }

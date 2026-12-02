@@ -37,10 +37,10 @@ body.agent-panel-open .visualization-overlay {
   flex-wrap: wrap;
   gap: 8px;
   padding: 10px 18px;
-  background: rgba(11, 13, 18, 0.88);
+  background: rgba(250, 248, 244, 0.94);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .viz-header-left {
@@ -50,10 +50,10 @@ body.agent-panel-open .visualization-overlay {
 }
 
 .viz-back-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #FFFFFF;
+  border: 1px solid var(--border-color);
   border-radius: 8px;
-  color: #fff;
+  color: var(--text-primary);
   font-weight: 500;
   padding: 6px 14px;
   display: flex;
@@ -64,40 +64,28 @@ body.agent-panel-open .visualization-overlay {
 }
 
 .viz-back-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.35);
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
   transform: translateX(-2px);
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .viz-btn.agent-toggle-btn {
-  background: rgba(0, 212, 170, 0.12);
-  border-color: rgba(0, 212, 170, 0.3);
-  color: var(--accent-color, #00d4aa);
+  background: var(--pastel-lavender);
+  border-color: #D5CBEB;
+  color: #4D3F80;
   font-weight: 500;
 }
 
 .viz-btn.agent-toggle-btn:hover {
-  background: rgba(0, 212, 170, 0.22);
-  border-color: var(--accent-color, #00d4aa);
-}
-
-.viz-btn.viz-render-mode-btn {
-  background: rgba(255, 184, 108, 0.12);
-  border-color: rgba(255, 184, 108, 0.35);
-  color: #ffb86c;
-  font-weight: 500;
-}
-
-.viz-btn.viz-render-mode-btn:hover {
-  background: rgba(255, 184, 108, 0.24);
-  border-color: #ffb86c;
+  background: #DFD5F5;
+  border-color: #C5B4E3;
 }
 
 .viz-header .title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .viz-actions {
@@ -205,14 +193,13 @@ body.agent-panel-open .visualization-overlay {
 .video-stream-bar {
   position: relative;
   padding: 10px 24px 14px;
-  background: rgba(11, 13, 18, 0.9);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  background: rgba(250, 248, 244, 0.96);
+  border-top: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
   gap: 8px;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 /* Floating Subtitles Overlay */
@@ -221,16 +208,15 @@ body.agent-panel-open .visualization-overlay {
   align-items: center;
   gap: 10px;
   padding: 6px 16px;
-  background: rgba(13, 16, 23, 0.86);
-  border: 1px solid rgba(16, 185, 129, 0.28);
+  background: #FFFFFF;
+  border: 1px solid #D5CBEB;
   border-radius: 20px;
-  backdrop-filter: blur(16px);
   width: fit-content;
   max-width: 82%;
   margin: 0 auto;
   font-size: 13.5px;
-  color: #f1f5f9;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.55), 0 0 20px -4px rgba(16, 185, 129, 0.16);
+  color: var(--text-primary);
+  box-shadow: 0 4px 16px rgba(28, 27, 24, 0.08);
 }
 
 .subtitles-icon {
@@ -265,7 +251,7 @@ body.agent-panel-open .visualization-overlay {
   position: relative;
   flex: 1;
   height: 5px;
-  background: #131823;
+  background: #E4DFD3;
   border-radius: 9999px;
   cursor: pointer;
   display: flex;
@@ -283,8 +269,7 @@ body.agent-panel-open .visualization-overlay {
   top: 0;
   bottom: 0;
   width: 0%;
-  background: linear-gradient(90deg, #10b981, #06b6d4);
-  box-shadow: 0 0 12px rgba(6, 182, 212, 0.45);
+  background: linear-gradient(90deg, #B4A2DC, #8CC9B0);
   border-radius: 9999px;
   pointer-events: none;
 }
@@ -316,9 +301,9 @@ body.agent-panel-open .visualization-overlay {
 }
 
 .video-ctrl-btn {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #fff;
+  background: #FFFFFF;
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
   border-radius: 8px;
   padding: 5px 12px;
   font-size: 13px;
@@ -331,15 +316,15 @@ body.agent-panel-open .visualization-overlay {
 }
 
 .video-ctrl-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.35);
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
   transform: translateY(-1px);
 }
 
 .video-ctrl-btn.active {
-  background: rgba(0, 212, 170, 0.2);
-  border-color: #00d4aa;
-  color: #00d4aa;
+  background: var(--pastel-lavender);
+  border-color: #C5B4E3;
+  color: #4D3F80;
 }
 
 .video-scene-indicator {
