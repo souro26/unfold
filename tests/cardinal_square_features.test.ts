@@ -6,6 +6,10 @@ import {
 } from '../src/services/LearnerProfile';
 import { buildAdaptiveSystemPrompt, buildScreenTeachInstruction } from '../src/services/prompts';
 import { generateEducatorReportMarkdown } from '../src/services/EducatorReport';
+import {
+  exportPreferenceDatasetJSONL,
+  recordPreference,
+} from '../src/services/PreferenceDatasetService';
 
 describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
   beforeEach(() => {
@@ -81,5 +85,26 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
     });
     expect(directSys).toContain('DIRECT VISUAL TEACHER RULES');
     expect(directSys).not.toContain('HARDCORE SOCRATIC COACH RULES');
+  });
+
+  it('records and exports multi-grade RLHF preference JSONL including blackboard steps', () => {
+    saveLearnerProfile({ gradeLevel: 'grades-3-5', teachingStyle: 'direct' });
+    recordPreference({
+      rating: 'up',
+      mode: 'blackboard',
+      prompt: 'what are basic shapes?',
+      response: 'A circle is round with 0 corners, a square has 4 equal sides, and a triangle has 3 sides.',
+      blackboardSteps: [
+        { step: 1, title: 'The Circle', explanation: 'Round with 0 corners', elements: [] },
+      ],
+    });
+
+    const jsonl = exportPreferenceDatasetJSONL();
+    const row = JSON.parse(jsonl.split('\n')[0]);
+    expect(row.label).toBe('preferred');
+    expect(row.grade_level).toBe('grades-3-5');
+    expect(row.teaching_style).toBe('direct');
+    expect(row.mode).toBe('blackboard');
+    expect(row.visual_steps_count).toBe(1);
   });
 });

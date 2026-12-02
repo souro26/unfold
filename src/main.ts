@@ -34,6 +34,7 @@ import { ChangeLevel } from './services/ScreenChangeDetector';
 import { DocumentRAGService, ExtractedAttachment } from './services/DocumentRAGService';
 import { loadLearnerProfile } from './services/LearnerProfile';
 import { generateEducatorReportMarkdown } from './services/EducatorReport';
+import { recordPreference } from './services/PreferenceDatasetService';
 import { escapeHtml } from './utils/helpers';
 import {
   extractSpeakableSentences,
@@ -553,18 +554,37 @@ export class App {
 
     div.querySelectorAll<HTMLButtonElement>('.message-rate-btn').forEach((rateBtn) => {
       rateBtn.addEventListener('click', () => {
-        const rating = rateBtn.dataset.rating || 'up';
+        const rating = rateBtn.dataset.rating === 'down' ? 'down' : 'up';
         div.querySelectorAll('.message-rate-btn').forEach((b) => b.classList.remove('active'));
         rateBtn.classList.add('active');
-        try {
-          const existing = JSON.parse(localStorage.getItem('unfold_rlhf_feedback') || '[]');
-          existing.push({
-            timestamp: Date.now(),
-            rating,
-            excerpt: (div.querySelector('.message-text')?.textContent || msg.content).slice(0, 300),
-          });
-          localStorage.setItem('unfold_rlhf_feedback', JSON.stringify(existing.slice(-100)));
-        } catch {}
+
+        const conv = this.getActiveConversation();
+        const msgs = conv?.messages || [];
+        const idx = msgs.findIndex((m) => m.timestamp === msg.timestamp && m.role === 'assistant');
+        const priorUserMsg =
+          idx > 0
+            ? msgs
+                .slice(0, idx)
+                .reverse()
+                .find((m) => m.role === 'user')?.content || ''
+            : msgs
+                .slice()
+                .reverse()
+                .find((m) => m.role === 'user')?.content || '';
+
+        const mode = this.screenTeachView.isActive()
+          ? 'screen-teach'
+          : this.blackboardView.isOpen()
+            ? 'blackboard'
+            : 'agent';
+
+        recordPreference({
+          rating,
+          mode,
+          prompt: priorUserMsg,
+          response: div.querySelector('.message-text')?.textContent?.trim() || msg.content,
+          blackboardSteps: msg.blackboard_steps,
+        });
       });
     });
 

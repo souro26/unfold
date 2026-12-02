@@ -8,6 +8,11 @@ import {
   loadLearnerProfile,
   saveLearnerProfile,
 } from '../services/LearnerProfile';
+import {
+  exportPreferenceDatasetJSONL,
+  loadPreferenceRecords,
+} from '../services/PreferenceDatasetService';
+import { ExportService } from '../services/export';
 
 export class SettingsModalComponent {
   private modalEl: HTMLElement | null = null;
@@ -114,6 +119,11 @@ export class SettingsModalComponent {
                 <input type="password" id="apiKeyInput" class="setting-input" value="${escapeHtml(settings.api_key || '')}" placeholder="Enter your API key" />
                 <span class="setting-hint" id="apiKeyHint" style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block;"></span>
               </div>
+              <div class="form-group">
+                <button type="button" class="btn-secondary" id="exportRlhfDatasetBtn">
+                  Export RLHF Feedback Dataset (.jsonl) — ${loadPreferenceRecords().length} rated
+                </button>
+              </div>
             </div>
           </details>
         </div>
@@ -172,6 +182,10 @@ export class SettingsModalComponent {
     overlay.querySelector('#closeSettingsBtn')?.addEventListener('click', () => this.close());
     overlay.querySelector('#cancelSettingsBtn')?.addEventListener('click', () => this.close());
     overlay.querySelector('#saveSettingsBtn')?.addEventListener('click', () => this.save());
+    overlay.querySelector('#exportRlhfDatasetBtn')?.addEventListener('click', () => {
+      const jsonl = exportPreferenceDatasetJSONL();
+      ExportService.downloadFile(`unfold-rlhf-preferences-${Date.now()}.jsonl`, jsonl || '', 'application/x-ndjson');
+    });
 
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) this.close();
