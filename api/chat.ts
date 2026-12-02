@@ -258,7 +258,7 @@ function buildUpstreamRequest(
   const withImage = hasImageContent(input.messages);
 
   if (provider === 'gemini') {
-    const model = env.GEMINI_MODEL?.trim() || 'gemini-2.0-flash';
+    const model = env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
     const contents = input.messages.map((m) => {
       const role = m.role === 'assistant' ? 'model' : 'user';
       const parts =
