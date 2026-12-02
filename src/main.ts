@@ -224,6 +224,13 @@ export class App {
       onSelectTopic: (topic) => {
         void this.handleSendMessage(topic);
       },
+      onCheckUnderstanding: (lessonTitle) => {
+        const prompt =
+          lessonTitle && lessonTitle !== 'Visualization'
+            ? `Give me one quick check-for-understanding question about ${lessonTitle} at my level without giving away the answer.`
+            : `Give me one quick check-for-understanding question about what we just studied without giving away the answer.`;
+        void this.handleSendMessage(prompt);
+      },
     });
 
     this.init();
@@ -254,6 +261,7 @@ export class App {
       turns: this.sessionMemory.getTurns(),
       messages: conv?.messages || [],
       topicTitle: conv?.title,
+      learnedTopics: LearnerContextStore.getInstance().getRecentTopicsSync(10),
     });
     navigator.clipboard?.writeText(reportMd).catch(() => {});
     this.agentPanel.open();

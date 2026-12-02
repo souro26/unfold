@@ -15,10 +15,9 @@ body.screen-overlay-mode .app {
   inset: 0;
   width: 100vw;
   height: 100vh;
-  pointer-events: none;
 }
 
-/* In screen overlay mode, main is 100% transparent and spans full screen */
+/* In screen overlay mode, main spans full screen */
 body.screen-overlay-mode .main {
   position: fixed;
   inset: 0;
@@ -32,7 +31,6 @@ body.screen-overlay-mode .main {
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  pointer-events: none;
   animation: none !important;
 }
 
@@ -181,7 +179,7 @@ body.screen-overlay-mode .screen-teach-container {
   display: block;
 }
 
-/* ── Observing Screen Live Status Pill ── */
+/* ── Observing Screen Live Status Pill (Wispr Flow Pastel) ── */
 .screen-teach-status-pill {
   position: fixed;
   top: 20px;
@@ -189,18 +187,20 @@ body.screen-overlay-mode .screen-teach-container {
   transform: translateX(-50%);
   z-index: 260;
   display: none;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 16px;
-  border-radius: 20px;
-  background: rgba(18, 18, 22, 0.88);
-  border: 1px solid rgba(0, 212, 170, 0.45);
-  color: #ececec;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  max-width: min(720px, 90vw);
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #e6dfd3;
+  color: #1c1917;
   font-size: 13px;
   font-weight: 500;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 8px 28px rgba(28, 25, 23, 0.12);
   pointer-events: auto;
 }
 
@@ -212,8 +212,8 @@ body.screen-overlay-mode .screen-teach-container {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #00d4aa;
-  box-shadow: 0 0 10px #00d4aa;
+  background: #2f855a;
+  box-shadow: 0 0 8px rgba(47, 133, 90, 0.45);
   animation: pulse-screen-indicator 1.8s infinite;
 }
 
@@ -224,28 +224,22 @@ body.screen-overlay-mode .screen-teach-container {
 }
 
 .screen-teach-status-pill .pill-btn {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #ececec;
-  border-radius: 6px;
-  padding: 2px 10px;
-  font-size: 11px;
+  background: #f5f2eb;
+  border: 1px solid #e2ddd3;
+  color: #292524;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
 .screen-teach-status-pill .pill-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
-}
-
-.screen-teach-status-pill {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  max-width: min(680px, 90vw);
-  border-radius: 14px;
-  padding: 8px 14px;
+  background: #eae3f7;
+  border-color: #d3c5ef;
+  color: #3b2667;
 }
 
 .screen-banner-header {
@@ -264,21 +258,21 @@ body.screen-overlay-mode .screen-teach-container {
 }
 
 .screen-teach-status-pill .pill-btn.accent {
-  background: rgba(0, 212, 170, 0.16);
-  border-color: rgba(0, 212, 170, 0.45);
-  color: #7efce2;
+  background: #eae3f7;
+  border-color: #d3c5ef;
+  color: #3b2667;
 }
 
 .screen-teach-status-pill .pill-btn.auto-on {
-  background: rgba(80, 250, 123, 0.16);
-  border-color: rgba(80, 250, 123, 0.45);
-  color: #8affad;
+  background: #ddefe7;
+  border-color: #b7decb;
+  color: #14533c;
 }
 
 .screen-teach-status-pill .pill-btn.call-active {
-  background: rgba(255, 85, 85, 0.22);
-  border-color: rgba(255, 85, 85, 0.55);
-  color: #ff9c9c;
+  background: #fdecec;
+  border-color: #f5bcbc;
+  color: #9b1c1c;
 }
 
 .screen-teach-status-pill .pill-btn.hidden,
@@ -291,10 +285,10 @@ body.screen-overlay-mode .screen-teach-container {
   overflow-y: auto;
   font-size: 13px;
   line-height: 1.5;
-  color: #e6eef8;
-  padding: 8px 10px;
-  background: rgba(12, 14, 20, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #1c1917;
+  padding: 10px 12px;
+  background: #faf8f4;
+  border: 1px solid #e6dfd3;
   border-radius: 10px;
   white-space: pre-wrap;
 }
@@ -306,17 +300,17 @@ body.screen-overlay-mode .screen-teach-container {
 
 .screen-banner-ask-input {
   width: 100%;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  color: #fff;
-  padding: 5px 10px;
-  font-size: 12px;
+  background: #faf8f4;
+  border: 1px solid #ded7cb;
+  border-radius: 999px;
+  color: #1c1917;
+  padding: 6px 12px;
+  font-size: 12.5px;
   outline: none;
 }
 
 .screen-banner-ask-input:focus {
-  border-color: rgba(0, 212, 170, 0.6);
+  border-color: #9e84d6;
 }
 
 .pulse-indicator.listening { background: #50fa7b; }

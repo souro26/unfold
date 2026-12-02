@@ -6,6 +6,7 @@
  */
 
 import { Message } from '../types';
+import { LearnerTopicRecord } from './LearnerContextStore';
 import { GRADE_LEVEL_LABELS, LearnerProfile, TEACHING_STYLE_LABELS } from './LearnerProfile';
 import { SessionTurn } from './SessionMemory';
 
@@ -14,6 +15,7 @@ export interface EducatorReportInput {
   turns: SessionTurn[];
   messages: Message[];
   topicTitle?: string;
+  learnedTopics?: LearnerTopicRecord[];
 }
 
 export function generateEducatorReportMarkdown(input: EducatorReportInput): string {
@@ -34,17 +36,30 @@ export function generateEducatorReportMarkdown(input: EducatorReportInput): stri
     )
   );
 
+  const cleanFocus =
+    (input.topicTitle && input.topicTitle !== 'New chat' ? input.topicTitle : '') ||
+    topics[0] ||
+    userQuestions[0] ||
+    'Interactive Tutoring Session';
+
   const lines: string[] = [
     `### Student Session Progress Report`,
     `- **Generated:** ${now}`,
     `- **Learner Level:** ${gradeLabel} (${styleLabel})`,
-    `- **Session Focus:** ${input.topicTitle || topics[0] || 'Interactive Tutoring Session'}`,
+    `- **Session Focus:** ${cleanFocus}`,
     `- **Questions / Prompts Explored:** ${userQuestions.length}`,
     `- **Screen / Work Checkpoints:** ${input.turns.length}`,
     '',
   ];
 
-  if (topics.length > 0) {
+  if (input.learnedTopics && input.learnedTopics.length > 0) {
+    lines.push(`**Mastery & Practice Tracker:**`);
+    for (const rec of input.learnedTopics.slice(0, 6)) {
+      const status = rec.interactions >= 3 ? 'Building Fluency' : 'Practicing';
+      lines.push(`- ${rec.topic} (${rec.domain}) — **${status}** (${rec.interactions} interaction${rec.interactions === 1 ? '' : 's'})`);
+    }
+    lines.push('');
+  } else if (topics.length > 0) {
     lines.push(`**Topics Covered:**`);
     for (const topic of topics.slice(0, 6)) {
       lines.push(`- ${topic}`);

@@ -12,6 +12,7 @@ export interface BlackboardViewCallbacks {
   onBack?: () => void;
   onToggleAgent?: () => void;
   onSelectTopic?: (topic: string) => void;
+  onCheckUnderstanding?: (lessonTitle: string) => void;
 }
 
 export class BlackboardView {
@@ -207,6 +208,10 @@ export class BlackboardView {
       if (this.callbacks?.onToggleAgent) {
         this.callbacks.onToggleAgent();
       }
+    });
+    document.getElementById('vizQuizBtn')?.addEventListener('click', () => {
+      const title = this.titleEl?.textContent?.trim() || 'this concept';
+      this.callbacks?.onCheckUnderstanding?.(title);
     });
     this.closeBtn?.addEventListener('click', () => {
       this.close();
