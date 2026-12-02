@@ -1,0 +1,68 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import {
+  formatLearnerProfilePrompt,
+  loadLearnerProfile,
+  saveLearnerProfile,
+} from '../src/services/LearnerProfile';
+import { buildScreenTeachInstruction } from '../src/services/prompts';
+import { generateEducatorReportMarkdown } from '../src/services/EducatorReport';
+
+describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('persists and formats grade level and Socratic vs Direct teaching style', () => {
+    saveLearnerProfile({ gradeLevel: 'grades-3-5', teachingStyle: 'socratic' });
+    const loaded = loadLearnerProfile();
+    expect(loaded).toEqual({ gradeLevel: 'grades-3-5', teachingStyle: 'socratic' });
+
+    const socraticPrompt = formatLearnerProfilePrompt(loaded);
+    expect(socraticPrompt).toContain('Grades 3–5');
+    expect(socraticPrompt).toContain('SOCRATIC COACH');
+
+    const directPrompt = formatLearnerProfilePrompt({
+      gradeLevel: 'grades-9-12',
+      teachingStyle: 'direct',
+    });
+    expect(directPrompt).toContain('Grades 9–12');
+    expect(directPrompt).toContain('DIRECT VISUAL TEACHER');
+  });
+
+  it('builds step-by-step student work review instructions with learner profile', () => {
+    const instruction = buildScreenTeachInstruction({
+      changeLevel: 'major',
+      reviewWork: true,
+      learnerProfile: { gradeLevel: 'grades-6-8', teachingStyle: 'socratic' },
+    });
+
+    expect(instruction).toContain('STUDENT WORK REVIEW');
+    expect(instruction).toContain('[POINT:x,y:label]');
+    expect(instruction).toContain('Grades 6–8');
+  });
+
+  it('generates a structured Educator / Parent Progress Report', () => {
+    const report = generateEducatorReportMarkdown({
+      profile: { gradeLevel: 'grades-6-8', teachingStyle: 'socratic' },
+      turns: [
+        {
+          timestamp: new Date().toISOString(),
+          changeLevel: 'major',
+          screenText: '',
+          explanation: 'Great thesis statement; try adding one concrete example in paragraph 2.',
+          triggerType: 'user_question',
+          topicHint: 'Persuasive Writing',
+        },
+      ],
+      messages: [
+        { role: 'user', content: 'How can I make my introduction stronger?', timestamp: Date.now() },
+      ],
+      topicTitle: 'Persuasive Essay Coaching',
+    });
+
+    expect(report).toContain('Student Session Progress Report');
+    expect(report).toContain('Grades 6–8 (Socratic Coach)');
+    expect(report).toContain('Persuasive Writing');
+    expect(report).toContain('How can I make my introduction stronger?');
+  });
+});

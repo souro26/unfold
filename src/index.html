@@ -114,6 +114,7 @@
             <div class="screen-banner-actions">
               <button id="screenTeachAutoBtn" class="pill-btn" title="Manual: wait for your prompt | Auto: teach immediately when screen changes">🤫 Manual</button>
               <button id="screenTeachExplainBtn" class="pill-btn accent" title="Explain Current Screen">✦ Explain</button>
+              <button id="screenTeachReviewBtn" class="pill-btn" title="Step-by-step coaching on student work on screen">✓ Check Work</button>
               <button id="screenTeachCallBtn" class="pill-btn call" title="Start/End Hands-Free Voice Call">📞 Call</button>
               <button id="screenTeachCallDoneBtn" class="pill-btn hidden" title="Finish speaking turn">Done</button>
               <button id="screenTeachChangeBtn" class="pill-btn" title="Change Screen / Window">Change</button>
@@ -179,6 +180,27 @@
               <kbd class="shortcut">Ctrl+Shift+B</kbd>
             </button>
           </div>
+
+          <div class="learner-profile-bar" id="learnerProfileBar">
+            <label class="learner-profile-label" for="homeGradeSelect">Level</label>
+            <select id="homeGradeSelect" class="learner-grade-select" title="Adapt explanations to grade level">
+              <option value="grades-3-5">Grades 3–5</option>
+              <option value="grades-6-8" selected>Grades 6–8</option>
+              <option value="grades-9-12">Grades 9–12</option>
+              <option value="college-adult">College / Pro</option>
+            </select>
+            <div class="learner-style-toggle" role="group" aria-label="Teaching style">
+              <button type="button" id="homeStyleSocratic" class="learner-style-btn active" data-style="socratic" title="Guides step-by-step with questions instead of giving away answers">Socratic Coach</button>
+              <button type="button" id="homeStyleDirect" class="learner-style-btn" data-style="direct" title="Explains concepts directly with worked examples">Direct Teacher</button>
+            </div>
+          </div>
+
+          <div class="quick-lesson-chips" id="quickLessonChips">
+            <button type="button" class="quick-lesson-chip" data-prompt="Explain how adding fractions with different denominators works">🍕 Adding fractions visually</button>
+            <button type="button" class="quick-lesson-chip" data-prompt="Explain what makes a strong persuasive paragraph with a claim and evidence">✍️ Persuasive paragraph structure</button>
+            <button type="button" class="quick-lesson-chip" data-prompt="Explain what a tangent line to a circle is">📐 Tangent line intuition</button>
+            <button type="button" class="quick-lesson-chip" data-prompt="Explain how a for-loop traces step by step">🐍 How loops trace</button>
+          </div>
         </div>
       </div>
     </main>
@@ -196,6 +218,14 @@
         <span>Unfold Agent</span>
       </div>
       <div class="agent-panel-actions">
+        <button class="agent-panel-btn" id="agentPanelReportBtn" title="Generate Educator Progress Report">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+        </button>
         <button class="agent-panel-btn" id="agentPanelClearBtn" title="Clear Chat Messages">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
             <polyline points="3 6 5 6 21 6" />

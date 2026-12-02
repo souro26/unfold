@@ -93,6 +93,10 @@ export class SessionMemory {
     return this.slideCount;
   }
 
+  public getTurns(): SessionTurn[] {
+    return [...this.turns];
+  }
+
   public getLastExplanation(): string {
     if (this.turns.length === 0) return '';
     return this.turns[this.turns.length - 1].explanation;

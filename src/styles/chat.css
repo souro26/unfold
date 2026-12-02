@@ -969,3 +969,89 @@
   font-size: 11px;
   color: #c8d6e5;
 }
+
+/* Adaptive Learner Profile & Quick-Start Lesson Chips (Wispr Flow Pastel) */
+.learner-profile-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: #f5f2eb;
+  border: 1px solid #e6dfd3;
+  box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04);
+}
+
+.learner-profile-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b655e;
+}
+
+.learner-grade-select {
+  border: 1px solid #ded7cb;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: #ffffff;
+  color: #1c1917;
+  cursor: pointer;
+}
+
+.learner-style-toggle {
+  display: inline-flex;
+  gap: 4px;
+  background: #ebe6dc;
+  padding: 3px;
+  border-radius: 999px;
+}
+
+.learner-style-btn {
+  border: none;
+  background: transparent;
+  color: #57534e;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.learner-style-btn.active {
+  background: #eae3f7;
+  color: #3b2667;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(59, 38, 103, 0.12);
+}
+
+.quick-lesson-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+  max-width: 620px;
+}
+
+.quick-lesson-chip {
+  border: 1px solid #e2ddd3;
+  background: #ffffff;
+  color: #292524;
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.quick-lesson-chip:hover {
+  background: #ddefe7;
+  border-color: #b7decb;
+  transform: translateY(-1px);
+}

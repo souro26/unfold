@@ -8,6 +8,7 @@ export interface ScreenTeachViewCallbacks {
   onToggleAgent?: () => void;
   onAutoExplain?: (frame: CapturedFrameData, changeLevel: ChangeLevel) => void;
   onManualExplain?: (frame?: CapturedFrameData) => void;
+  onReviewWork?: (frame?: CapturedFrameData) => void;
   onInlineAsk?: (question: string) => void;
   onToggleCall?: () => void;
   onFinishCallSpeech?: () => void;
@@ -36,6 +37,7 @@ export class ScreenTeachView {
   private changeBtn: HTMLButtonElement | null = null;
   private autoBtn: HTMLButtonElement | null = null;
   private explainBtn: HTMLButtonElement | null = null;
+  private reviewBtn: HTMLButtonElement | null = null;
   private callBtn: HTMLButtonElement | null = null;
   private callDoneBtn: HTMLButtonElement | null = null;
   private bannerBody: HTMLElement | null = null;
@@ -71,6 +73,7 @@ export class ScreenTeachView {
     this.changeBtn = document.getElementById('screenTeachChangeBtn') as HTMLButtonElement | null;
     this.autoBtn = document.getElementById('screenTeachAutoBtn') as HTMLButtonElement | null;
     this.explainBtn = document.getElementById('screenTeachExplainBtn') as HTMLButtonElement | null;
+    this.reviewBtn = document.getElementById('screenTeachReviewBtn') as HTMLButtonElement | null;
     this.callBtn = document.getElementById('screenTeachCallBtn') as HTMLButtonElement | null;
     this.callDoneBtn = document.getElementById('screenTeachCallDoneBtn') as HTMLButtonElement | null;
     this.bannerBody = document.getElementById('screenTeachBannerBody');
@@ -109,6 +112,11 @@ export class ScreenTeachView {
     this.explainBtn?.addEventListener('click', async () => {
       const frame = await this.captureCurrentFrameWithMetadata();
       this.callbacks.onManualExplain?.(frame);
+    });
+
+    this.reviewBtn?.addEventListener('click', async () => {
+      const frame = await this.captureCurrentFrameWithMetadata();
+      this.callbacks.onReviewWork?.(frame);
     });
 
     this.callBtn?.addEventListener('click', () => {

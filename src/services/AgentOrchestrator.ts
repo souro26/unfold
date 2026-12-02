@@ -4,6 +4,7 @@ import { DecisionEngineLogger } from './DecisionEngineLogger';
 import { getConversationHistory } from './storage';
 import { PromptPipeline } from './PromptPipeline';
 import { LearnerContextStore } from './LearnerContextStore';
+import { formatLearnerProfilePrompt, loadLearnerProfile } from './LearnerProfile';
 
 export interface PedagogyMilestone {
   stageNumber: number;
@@ -1342,10 +1343,11 @@ export class AgentOrchestrator {
     const learnerMemorySection = learnerMemory
       ? `\nPRIOR LEARNER CONTEXT (Topics recently studied by this learner):\n${learnerMemory}\n`
       : '';
+    const learnerProfileSection = `\n${formatLearnerProfilePrompt(loadLearnerProfile())}\n`;
 
     return `[UNFOLD MULTI-LAYER REASONING TRACE]
 The pedagogical reasoner and spatial architect have completed analysis of the learner's request.
-${conversationContext}${learnerMemorySection}
+${conversationContext}${learnerMemorySection}${learnerProfileSection}
 LEARNER REQUEST: "${rawPrompt}"
 IDENTIFIED DOMAIN: ${pedagogy.domain.toUpperCase()}
 CORE MENTAL MODEL: ${pedagogy.coreIntuition}

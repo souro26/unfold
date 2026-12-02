@@ -173,15 +173,19 @@ NEVER SAY:
 
 Keep every reply short enough to say aloud in one breath.`;
 
+import { formatLearnerProfilePrompt, LearnerProfile } from './LearnerProfile';
+
 export type ScreenChangeLevel = 'none' | 'minor' | 'moderate' | 'major';
 
 export interface ScreenTeachInstructionOptions {
   changeLevel: ScreenChangeLevel;
   userQuestion?: string;
   forced?: boolean;
+  reviewWork?: boolean;
   appSwitched?: boolean;
   activeApp?: string;
   lectureContext?: string;
+  learnerProfile?: LearnerProfile;
 }
 
 /**
@@ -191,6 +195,9 @@ export interface ScreenTeachInstructionOptions {
 export function buildScreenTeachInstruction(options: ScreenTeachInstructionOptions): string {
   const parts: string[] = [];
 
+  if (options.learnerProfile) {
+    parts.push(formatLearnerProfilePrompt(options.learnerProfile));
+  }
   if (options.activeApp) {
     parts.push(`ACTIVE APPLICATION: ${options.activeApp}`);
   }
@@ -200,7 +207,15 @@ export function buildScreenTeachInstruction(options: ScreenTeachInstructionOptio
 
   parts.push(`CHANGE TYPE: ${options.changeLevel}`);
 
-  if (options.userQuestion) {
+  if (options.reviewWork) {
+    parts.push(
+      `STUDENT WORK REVIEW (STEP-BY-STEP COACHING):\n` +
+        `Examine the student's work on screen (writing, paragraph, math steps, worksheet, or code).\n` +
+        `1. Start with ONE specific strength in their current work.\n` +
+        `2. Identify the single most helpful place to improve or check next, and point at it with [POINT:x,y:label].\n` +
+        `3. Give ONE guiding question or small hint so the student improves it themselves — do NOT rewrite their essay or solve the entire problem for them.`
+    );
+  } else if (options.userQuestion) {
     parts.push(
       `The student asked: "${options.userQuestion}"\nAnswer their question directly. Start with the answer — no preamble, no filler.`
     );

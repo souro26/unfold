@@ -28,6 +28,8 @@ import { SessionMemory } from './services/SessionMemory';
 import { UNFOLD_CALL_SYSTEM_PROMPT, buildScreenTeachInstruction } from './services/prompts';
 import { ChangeLevel } from './services/ScreenChangeDetector';
 import { DocumentRAGService, ExtractedAttachment } from './services/DocumentRAGService';
+import { loadLearnerProfile } from './services/LearnerProfile';
+import { generateEducatorReportMarkdown } from './services/EducatorReport';
 import { escapeHtml } from './utils/helpers';
 import {
   extractSpeakableSentences,
@@ -108,6 +110,10 @@ export class App {
     this.homeView = new HomeView({
       onStartScreenTeach: () => this.enterScreenOverlay(),
       onStartBlackboard: () => this.enterBlackboard(),
+      onQuickPrompt: (prompt) => {
+        this.enterBlackboard();
+        void this.handleSendMessage(prompt);
+      },
     });
 
     this.callManager = new CallManager({
@@ -141,6 +147,7 @@ export class App {
           changeLevel: 'minor',
           userQuestion: question,
           lectureContext: this.sessionMemory.formatPromptContext(),
+          learnerProfile: loadLearnerProfile(),
         });
         let reply = '';
         await StreamClient.getInstance().streamChat(
@@ -180,6 +187,9 @@ export class App {
       },
       onManualExplain: (frame) => {
         void this.runScreenTeachExplain(frame, 'major', { forced: true });
+      },
+      onReviewWork: (frame) => {
+        void this.runScreenTeachExplain(frame, 'major', { forced: true, reviewWork: true });
       },
       onInlineAsk: (question) => {
         if (this.callManager.isActive()) {
@@ -230,6 +240,29 @@ export class App {
     }
 
     this.bindGlobalKeyboardShortcuts();
+
+    const reportBtn = document.getElementById('agentPanelReportBtn');
+    reportBtn?.addEventListener('click', () => {
+      this.openEducatorReport();
+    });
+  }
+
+  public openEducatorReport(): void {
+    const conv = this.getActiveConversation();
+    const reportMd = generateEducatorReportMarkdown({
+      profile: loadLearnerProfile(),
+      turns: this.sessionMemory.getTurns(),
+      messages: conv?.messages || [],
+      topicTitle: conv?.title,
+    });
+    navigator.clipboard?.writeText(reportMd).catch(() => {});
+    this.agentPanel.open();
+    this.appendMessageDOM({
+      role: 'assistant',
+      content: `${reportMd}\n\n*(Copied to clipboard for educator / parent sharing.)*`,
+      timestamp: Date.now(),
+    });
+    this.scrollToBottom();
   }
 
   public getActiveConversation(): Conversation | undefined {
@@ -502,7 +535,7 @@ export class App {
   private async runScreenTeachExplain(
     frame: { base64: string; width: number; height: number } | undefined,
     changeLevel: ChangeLevel,
-    opts: { forced: boolean }
+    opts: { forced: boolean; reviewWork?: boolean }
   ): Promise<void> {
     if (!frame?.base64) {
       this.screenTeachView.setBannerText('Share a screen or window first so I can explain what is on it.');
@@ -516,7 +549,9 @@ export class App {
     const instruction = buildScreenTeachInstruction({
       changeLevel,
       forced: opts.forced,
+      reviewWork: opts.reviewWork,
       lectureContext: this.sessionMemory.formatPromptContext(),
+      learnerProfile: loadLearnerProfile(),
     });
 
     try {
@@ -677,6 +712,7 @@ export class App {
           changeLevel: 'minor',
           userQuestion: agentInputPrompt,
           lectureContext: this.sessionMemory.formatPromptContext(),
+          learnerProfile: loadLearnerProfile(),
         });
         const outcome = await this.companion.runRequest(async (ctx) => {
           const reply = await StreamClient.getInstance().streamChat(
