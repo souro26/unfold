@@ -8,8 +8,10 @@ import { buildAdaptiveSystemPrompt, buildScreenTeachInstruction } from '../src/s
 import { generateEducatorReportMarkdown } from '../src/services/EducatorReport';
 import {
   computePedagogicalReward,
+  exportAllInteractionsJSONL,
   exportDpoPairsJSONL,
   exportPreferenceDatasetJSONL,
+  logInteraction,
   recordPreference,
   recordPreferencePair,
 } from '../src/services/PreferenceDatasetService';
@@ -140,5 +142,30 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
     expect(pair.teaching_style).toBe('socratic');
     expect(pair.chosen[0].content).toContain('What evidence');
     expect(pair.rejected[0].content).toContain('rewritten essay');
+  });
+
+  it('auto-logs every prompt and penalizes off-topic tangent drift', () => {
+    saveLearnerProfile({ gradeLevel: 'grades-3-5', teachingStyle: 'direct' });
+    const onTopic = logInteraction({
+      mode: 'blackboard',
+      prompt: 'make a video on shapes',
+      response: 'A circle is round with 0 corners, a square has 4 equal sides, and a triangle has 3 sides.',
+      blackboardSteps: [
+        { step: 1, title: 'Circle', explanation: 'Round', elements: [{ id: 'c1', type: 'circle', color: '#00f0ff', strokeWidth: 2, start: { x: 200, y: 200 }, radius: 50 }] },
+        { step: 2, title: 'Square', explanation: '4 sides', elements: [{ id: 's1', type: 'rect', color: '#50fa7b', strokeWidth: 2, start: { x: 350, y: 150 }, width: 100, height: 100 }] },
+      ],
+    });
+    const offTopic = logInteraction({
+      mode: 'blackboard',
+      prompt: 'make a video on shapes',
+      response: 'Here is a tangent line and secant line on a curve.',
+      blackboardSteps: [
+        { step: 1, title: 'Tangent', explanation: 'Tangent line', elements: [{ id: 'p1', type: 'plot', color: '#00f0ff', strokeWidth: 2, start: { x: 100, y: 100 }, width: 400, height: 300, animateTangent: { tMin: 0, tMax: 1, speed: 1 } } as any] },
+      ],
+    });
+
+    expect(onTopic.pedagogicalReward).toBeGreaterThan(offTopic.pedagogicalReward);
+    const logsJsonl = exportAllInteractionsJSONL();
+    expect(logsJsonl.split('\n').length).toBe(2);
   });
 });

@@ -1,0 +1,5 @@
+{"grade_level":"grades-3-5","teaching_style":"direct","mode":"blackboard","prompt":"make a video on shapes"}
+{"grade_level":"grades-3-5","teaching_style":"socratic","mode":"agent","prompt":"explain how adding fractions with different denominators works"}
+{"grade_level":"grades-6-8","teaching_style":"socratic","mode":"agent","prompt":"Check my paragraph: School uniforms are bad because kids want to wear their own clothes and express themselves."}
+{"grade_level":"grades-9-12","teaching_style":"direct","mode":"blackboard","prompt":"explain a tangent line to a circle"}
+{"grade_level":"college-adult","teaching_style":"socratic","mode":"agent","prompt":"what is parseTerm in a recursive descent parser?"}

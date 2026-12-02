@@ -34,7 +34,7 @@ import { ChangeLevel } from './services/ScreenChangeDetector';
 import { DocumentRAGService, ExtractedAttachment } from './services/DocumentRAGService';
 import { loadLearnerProfile } from './services/LearnerProfile';
 import { generateEducatorReportMarkdown } from './services/EducatorReport';
-import { recordPreference, recordPreferencePair } from './services/PreferenceDatasetService';
+import { logInteraction, recordPreference, recordPreferencePair } from './services/PreferenceDatasetService';
 import { escapeHtml } from './utils/helpers';
 import {
   extractSpeakableSentences,
@@ -849,6 +849,7 @@ export class App {
     };
 
     let spokenOffset = 0;
+    const requestStartedAt = Date.now();
 
     try {
       const explicitBlackboardRequest = /\b(blackboard|draw|diagram|visualiz|sketch|canvas)\b/i.test(text);
@@ -927,6 +928,13 @@ export class App {
           explanation: parsedTags.cleanText,
           triggerType: 'user_question',
           topicHint: text.slice(0, 48),
+        });
+
+        logInteraction({
+          mode: 'screen-teach',
+          prompt: text,
+          response: parsedTags.cleanText,
+          durationMs: Date.now() - requestStartedAt,
         });
 
         addMessageToConversation(this.activeConversationId!, assistantMsg);
@@ -1017,6 +1025,14 @@ export class App {
           }
         }
       }
+
+      logInteraction({
+        mode: this.blackboardView.isOpen() ? 'blackboard' : 'agent',
+        prompt: text,
+        response: cleanAnswer,
+        blackboardSteps: assistantMsg.blackboard_steps,
+        durationMs: Date.now() - requestStartedAt,
+      });
 
       addMessageToConversation(this.activeConversationId!, assistantMsg);
       this.conversations = loadConversations();

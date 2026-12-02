@@ -42,14 +42,29 @@ export interface DpoPreferencePair {
   rewardRejected: number;
 }
 
+export interface InteractionLogRecord {
+  id: string;
+  timestamp: number;
+  gradeLevel: GradeLevel;
+  teachingStyle: TeachingStyle;
+  mode: 'blackboard' | 'screen-teach' | 'agent';
+  prompt: string;
+  response: string;
+  blackboardSteps?: BlackboardStep[];
+  pedagogicalReward: number;
+  durationMs?: number;
+}
+
 const STORAGE_KEY = 'unfold_rlhf_feedback';
 const PAIRS_STORAGE_KEY = 'unfold_dpo_pairs';
+const ALL_LOGS_STORAGE_KEY = 'unfold_all_interactions_log';
 const MAX_RECORDS = 500;
 
 /**
  * Deterministic Verifiable Reward (RLVR) in [0, 1] for Unfold teaching responses.
  */
 export function computePedagogicalReward(input: {
+  prompt?: string;
   response: string;
   gradeLevel: GradeLevel;
   teachingStyle: TeachingStyle;
@@ -67,6 +82,19 @@ export function computePedagogicalReward(input: {
     /^(Of course!|Great question!|Sure!|Certainly!)/i.test(text);
   if (!hasRoboticLeak) {
     score += 0.2;
+  }
+
+  // Penalize off-topic tangent/calculus drift when user asked about another subject (e.g. "shapes")
+  if (input.prompt) {
+    const promptWantsCalculus = /\b(tangent|secant|derivative|calculus|slope|integral)\b/i.test(input.prompt);
+    const responseHasTangentDrift =
+      /\b(tangent line|secant line|animateTangent)\b/i.test(text) ||
+      (input.blackboardSteps || []).some((s) =>
+        (s.elements || []).some((e: any) => Boolean(e?.animateTangent))
+      );
+    if (!promptWantsCalculus && responseHasTangentDrift) {
+      score -= 0.35;
+    }
   }
 
   // Socratic compliance check: ends with a guiding question & avoids dumping final answers
@@ -119,6 +147,76 @@ export function loadDpoPairs(): DpoPreferencePair[] {
   } catch {
     return [];
   }
+}
+
+export function loadInteractionLogs(): InteractionLogRecord[] {
+  try {
+    const raw = localStorage.getItem(ALL_LOGS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function logInteraction(input: {
+  mode: 'blackboard' | 'screen-teach' | 'agent';
+  prompt: string;
+  response: string;
+  blackboardSteps?: BlackboardStep[];
+  durationMs?: number;
+}): InteractionLogRecord {
+  const profile = loadLearnerProfile();
+  const pedagogicalReward = computePedagogicalReward({
+    prompt: input.prompt,
+    response: input.response,
+    gradeLevel: profile.gradeLevel,
+    teachingStyle: profile.teachingStyle,
+    mode: input.mode,
+    blackboardSteps: input.blackboardSteps,
+  });
+
+  const record: InteractionLogRecord = {
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: Date.now(),
+    gradeLevel: profile.gradeLevel,
+    teachingStyle: profile.teachingStyle,
+    mode: input.mode,
+    prompt: input.prompt.trim(),
+    response: input.response.trim(),
+    blackboardSteps: input.blackboardSteps,
+    pedagogicalReward,
+    durationMs: input.durationMs,
+  };
+
+  try {
+    const existing = loadInteractionLogs();
+    existing.push(record);
+    localStorage.setItem(ALL_LOGS_STORAGE_KEY, JSON.stringify(existing.slice(-MAX_RECORDS)));
+  } catch {}
+
+  return record;
+}
+
+export function exportAllInteractionsJSONL(logs: InteractionLogRecord[] = loadInteractionLogs()): string {
+  return logs
+    .map((r) =>
+      JSON.stringify({
+        id: r.id,
+        timestamp: new Date(r.timestamp).toISOString(),
+        grade_level: r.gradeLevel,
+        teaching_style: r.teachingStyle,
+        mode: r.mode,
+        pedagogical_reward: r.pedagogicalReward,
+        duration_ms: r.durationMs,
+        prompt: r.prompt,
+        completion: r.response,
+        visual_steps_count: r.blackboardSteps?.length ?? 0,
+        blackboard_steps: r.blackboardSteps ?? undefined,
+      })
+    )
+    .join('\n');
 }
 
 export function recordPreference(input: {

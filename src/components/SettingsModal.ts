@@ -9,9 +9,11 @@ import {
   saveLearnerProfile,
 } from '../services/LearnerProfile';
 import {
+  exportAllInteractionsJSONL,
   exportDpoPairsJSONL,
   exportPreferenceDatasetJSONL,
   loadDpoPairs,
+  loadInteractionLogs,
   loadPreferenceRecords,
 } from '../services/PreferenceDatasetService';
 import { ExportService } from '../services/export';
@@ -122,7 +124,10 @@ export class SettingsModalComponent {
                 <span class="setting-hint" id="apiKeyHint" style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block;"></span>
               </div>
               <div class="form-group">
-                <button type="button" class="btn-secondary" id="exportRlhfDatasetBtn">
+                <button type="button" class="btn-secondary" id="exportAllLogsBtn">
+                  Export All Prompt Logs (.jsonl) — ${loadInteractionLogs().length} logged
+                </button>
+                <button type="button" class="btn-secondary" id="exportRlhfDatasetBtn" style="margin-top:6px;">
                   Export RLHF Telemetry (.jsonl) — ${loadPreferenceRecords().length} rated
                 </button>
                 <button type="button" class="btn-secondary" id="exportDpoPairsBtn" style="margin-top:6px;">
@@ -187,6 +192,10 @@ export class SettingsModalComponent {
     overlay.querySelector('#closeSettingsBtn')?.addEventListener('click', () => this.close());
     overlay.querySelector('#cancelSettingsBtn')?.addEventListener('click', () => this.close());
     overlay.querySelector('#saveSettingsBtn')?.addEventListener('click', () => this.save());
+    overlay.querySelector('#exportAllLogsBtn')?.addEventListener('click', () => {
+      const jsonl = exportAllInteractionsJSONL();
+      ExportService.downloadFile(`unfold-all-interactions-${Date.now()}.jsonl`, jsonl || '', 'application/x-ndjson');
+    });
     overlay.querySelector('#exportRlhfDatasetBtn')?.addEventListener('click', () => {
       const jsonl = exportPreferenceDatasetJSONL();
       ExportService.downloadFile(`unfold-rlhf-preferences-${Date.now()}.jsonl`, jsonl || '', 'application/x-ndjson');
