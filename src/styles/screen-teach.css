@@ -48,23 +48,27 @@ body.screen-overlay-mode .main {
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 500;
-  color: #fff;
-  background: rgba(20, 20, 24, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 10px;
+  color: #1c1917;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e6dfd3;
+  border-radius: 999px;
   cursor: pointer;
   pointer-events: auto;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 16px rgba(28, 25, 23, 0.08);
   transition: all 0.15s ease;
 }
 
+.screen-teach-back-btn > *,
+.screen-agent-toggle-btn > * {
+  pointer-events: none;
+}
+
 .screen-teach-back-btn:hover {
-  background: rgba(32, 32, 38, 0.98);
-  border-color: var(--accent-color, #00d4aa);
+  background: #eae3f7;
+  border-color: #d3c5ef;
   transform: translateX(-2px);
-  box-shadow: 0 8px 24px rgba(0, 212, 170, 0.2);
 }
 
 .screen-agent-toggle-btn {
@@ -78,22 +82,21 @@ body.screen-overlay-mode .main {
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 500;
-  color: #fff;
-  background: rgba(20, 20, 24, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 10px;
+  color: #1c1917;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #e6dfd3;
+  border-radius: 999px;
   cursor: pointer;
   pointer-events: auto;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 16px rgba(28, 25, 23, 0.08);
   transition: all 0.15s ease;
 }
 
 .screen-agent-toggle-btn:hover {
-  background: rgba(32, 32, 38, 0.98);
-  border-color: var(--accent-color, #00d4aa);
-  box-shadow: 0 8px 24px rgba(0, 212, 170, 0.2);
+  background: #ddefe7;
+  border-color: #b7decb;
 }
 
 /* In screen overlay mode, display floating controls and ensure workspace is clean */
@@ -132,23 +135,20 @@ body.screen-overlay-mode .messages {
   margin: 0;
 }
 
+/* Keep Wispr Flow pastel message bubbles inside the Agent Panel during Screen Teach */
 body.screen-overlay-mode .message.assistant .message-content {
-  background: rgba(26, 26, 30, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #ffffff;
+  border: 1px solid #ece6dc;
   border-radius: 14px;
-  padding: 16px 18px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  padding: 14px 16px;
+  box-shadow: 0 2px 10px rgba(28, 25, 23, 0.05);
 }
 
 body.screen-overlay-mode .message.user .message-content {
-  background: rgba(0, 212, 170, 0.15);
-  border: 1px solid rgba(0, 212, 170, 0.35);
+  background: #eae3f7;
+  border: 1px solid #dcd0f2;
   border-radius: 14px;
   padding: 12px 16px;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 /* ── Screen Teach Live Stream & Viewport ──────────────────────── */
@@ -159,7 +159,7 @@ body.screen-overlay-mode .message.user .message-content {
   width: 100vw;
   height: 100vh;
   z-index: 10;
-  background: #0f0f12;
+  background: radial-gradient(circle at 30% 20%, #f3eef9 0%, #faf8f4 55%, #eef6f2 100%);
   overflow: hidden;
   align-items: center;
   justify-content: center;
@@ -333,12 +333,10 @@ body.screen-overlay-mode .screen-teach-container {
   max-width: 480px;
   margin: 0 24px;
   padding: 36px 32px;
-  background: rgba(24, 24, 28, 0.95);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 20px;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  background: #ffffff;
+  border: 1px solid #e6dfd3;
+  border-radius: 22px;
+  box-shadow: 0 16px 40px rgba(28, 25, 23, 0.08);
   z-index: 20;
   pointer-events: auto;
   animation: prompt-fade-in 0.25s ease;
@@ -354,28 +352,28 @@ body.screen-overlay-mode .screen-teach-container {
 }
 
 .screen-teach-prompt-card .prompt-icon {
-  width: 68px;
-  height: 68px;
+  width: 64px;
+  height: 64px;
   border-radius: 18px;
-  background: rgba(0, 212, 170, 0.12);
-  border: 1px solid rgba(0, 212, 170, 0.3);
+  background: #eae3f7;
+  border: 1px solid #dcd0f2;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #00d4aa;
-  margin-bottom: 20px;
+  color: #4f3586;
+  margin-bottom: 18px;
 }
 
 .screen-teach-prompt-card h2 {
   font-size: 20px;
   font-weight: 600;
-  color: #fff;
+  color: #1c1917;
   margin-bottom: 10px;
 }
 
 .screen-teach-prompt-card p {
   font-size: 14px;
-  color: #a0a0a0;
+  color: #57534e;
   line-height: 1.5;
   margin-bottom: 24px;
 }
@@ -385,20 +383,20 @@ body.screen-overlay-mode .screen-teach-container {
   align-items: center;
   gap: 10px;
   padding: 12px 24px;
-  background: #00d4aa;
-  color: #121214;
-  border: none;
-  border-radius: 10px;
+  background: #ddefe7;
+  color: #14533c;
+  border: 1px solid #b7decb;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 16px rgba(0, 212, 170, 0.3);
+  box-shadow: 0 4px 14px rgba(20, 83, 60, 0.12);
 }
 
 .screen-teach-grant-btn:hover {
-  background: #00f0c0;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 22px rgba(0, 212, 170, 0.45);
+  background: #cbe6da;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(20, 83, 60, 0.18);
 }
 
