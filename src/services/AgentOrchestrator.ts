@@ -1395,21 +1395,29 @@ export class AgentOrchestrator {
       : '';
     const learnerProfileSection = `\n${formatLearnerProfilePrompt(loadLearnerProfile())}\n`;
 
-    return `[UNFOLD MULTI-LAYER REASONING TRACE]
-The pedagogical reasoner and spatial architect have completed analysis of the learner's request.
-${conversationContext}${learnerMemorySection}${learnerProfileSection}
-LEARNER REQUEST: "${rawPrompt}"
-IDENTIFIED DOMAIN: ${pedagogy.domain.toUpperCase()}
-CORE MENTAL MODEL: ${pedagogy.coreIntuition}
+    const isGenericBlueprint = spatial.stepBlueprints.some((s) =>
+      s.elements.some((e) => e.id === 'entity_a' && e.text === 'Core Idea')
+    );
 
-UNIVERSAL 4-SCENE CONTINUOUS WHITEBOARD PEDAGOGY:
-${pedagogy.progressionStages.map((p) => `Scene ${p.stageNumber} [${p.title}]:\n  - Objective: ${p.objective}\n  - Teacher Voice Script: "${p.narrationScript}"`).join('\n\n')}
+    const blueprintGuidance = isGenericBlueprint
+      ? `CUSTOM VISUAL DESIGN (NO TEMPLATES):
+Design 4 custom blackboard scenes 100% tailored to "${rawPrompt}". Draw real, concrete visual examples (e.g., if shapes: circle, square, rectangle, triangle; if numbers: number line, dot groups; if science/history/writing: labeled diagrams, flows, or examples). NEVER use generic labels like "Core Idea", "Subject A", or "Context B".`
+      : `UNIVERSAL 4-SCENE CONTINUOUS WHITEBOARD PEDAGOGY:
+${pedagogy.progressionStages.map((p) => `Scene ${p.stageNumber} [${p.title}]:\n  - Objective: ${p.objective}`).join('\n\n')}
 
 SPATIAL BLUEPRINT CONSTRAINTS (Canvas 900x560):
 - Origin: (${spatial.coordinateFrame.origin.x}, ${spatial.coordinateFrame.origin.y})
 - Semantic Color Palette: Cyan (${spatial.colorPalette.primary}), Emerald (${spatial.colorPalette.secondary}), Violet (${spatial.colorPalette.accent}), Orange (${spatial.colorPalette.auxiliary}), Coral (${spatial.colorPalette.highlight})
 - Planned Layout Sequence:
-${layoutOverview}
+${layoutOverview}`;
+
+    return `[UNFOLD MULTI-LAYER REASONING TRACE]
+${conversationContext}${learnerMemorySection}${learnerProfileSection}
+LEARNER REQUEST: "${rawPrompt}"
+IDENTIFIED DOMAIN: ${pedagogy.domain.toUpperCase()}
+CORE MENTAL MODEL: ${pedagogy.coreIntuition}
+
+${blueprintGuidance}
 
 INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
 1. DELIVER A MASTER-TEACHER LESSON:
@@ -1432,7 +1440,7 @@ INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
 3. CONTINUOUS WHITEBOARD SCENES:
    - Each step in your JSON array represents the full visual state of the blackboard for that scene.
    - Assign clean, consistent IDs so updated elements transition smoothly without duplicating or cluttering the canvas.
-4. Output your reasoning in a <reasoning> block detailing your pedagogical choices.
+4. Keep <reasoning> ultra-brief (3 short bullets max) so you have full token budget to output all 4 Markdown steps AND the complete, valid \`\`\`json\`\`\` block with matching "explanation" audio and visual "elements".
 5. In your \`\`\`json block, provide the 4 progressive steps with explicit coordinates ("rect", "circle", "line", "arrow", "path", "text") matching the canvas layout, and the full spoken teacher script in "explanation".`;
   }
 
@@ -1452,61 +1460,93 @@ INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
       };
     }
 
-    // Extract rich teacher speech from Markdown step headers if present
-    const stepMarkdownMap = new Map<number, string>();
-    const stepHeaderRegex = /###\s+Step\s+(\d+)[:\s]+[^\n]*\n+([\s\S]*?)(?=(?:###\s+Step\s+\d+|```|<reasoning|$))/gi;
+    // Extract rich teacher speech & titles from Markdown step headers if present
+    const stepMarkdownMap = new Map<number, { title: string; text: string }>();
+    const stepHeaderRegex = /###\s+Step\s+(\d+)[:\s]+([^\n]*)\n+([\s\S]*?)(?=(?:###\s+Step\s+\d+|```|<reasoning|$))/gi;
     let headerMatch: RegExpExecArray | null;
     while ((headerMatch = stepHeaderRegex.exec(response)) !== null) {
       const stepNum = parseInt(headerMatch[1], 10);
-      const text = headerMatch[2].trim();
-      if (text && text.length > 15) {
-        stepMarkdownMap.set(stepNum, text);
+      const title = headerMatch[2].replace(/^\[|\]$/g, '').trim();
+      const text = headerMatch[3].trim();
+      if (text && text.length > 10) {
+        stepMarkdownMap.set(stepNum, { title, text });
       }
     }
 
-    const jsonMatch = response.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch) {
+    // Match closed ```json...``` OR unclosed ```json...$ (if stream truncated near EOF) OR raw JSON object
+    const closedFence = response.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    const openFence = !closedFence ? response.match(/```(?:json)?\s*([\s\S]*)$/i) : null;
+    const rawJsonCandidate = (closedFence?.[1] || openFence?.[1] || '').trim();
+
+    if (rawJsonCandidate) {
+      const repairedJson = rawJsonCandidate.replace(/,\s*([}\]])/g, '$1');
+      let stepsList: any[] = [];
+      let parsedReasoning: any = null;
+
       try {
-        const rawJson = jsonMatch[1].trim();
-        const parsed = JSON.parse(rawJson);
-        const stepsList = Array.isArray(parsed) ? parsed : parsed.steps || [];
-        if (stepsList.length > 0) {
-          const steps: BlackboardStep[] = stepsList.map((s: any, idx: number) => {
-            const stepNum = s.step || idx + 1;
-            const mdSpeech = stepMarkdownMap.get(stepNum);
-            // Detect if JSON explanation is a developer imperative or too short
-            const isJsonRobotic = /^(establish|present|show|create|draw|display|render)\s+/i.test(s.explanation || '');
-            let explanation = s.explanation || s.description || '';
-            if (mdSpeech && (isJsonRobotic || mdSpeech.length > explanation.length)) {
-              explanation = mdSpeech;
-            }
-            if (!explanation && fallbackSpatial.stepBlueprints[idx]?.explanation) {
-              explanation = fallbackSpatial.stepBlueprints[idx].explanation;
-            }
+        const parsed = JSON.parse(repairedJson);
+        stepsList = Array.isArray(parsed) ? parsed : parsed.steps || [];
+        parsedReasoning = parsed?.reasoning;
+      } catch {
+        // Recover individual completed step objects if JSON was truncated mid-stream
+        stepsList = this.recoverTruncatedStepObjects(repairedJson);
+      }
 
-            const rawElements = (s.elements && s.elements.length > 0) ? s.elements : fallbackSpatial.stepBlueprints[idx]?.elements || [];
-            const normalizedElements = PromptPipeline.getInstance().validateAndNormalizeElements(
-              rawElements,
-              fallbackSpatial.stepBlueprints[idx]?.elements || []
-            );
+      if (stepsList.length > 0) {
+        const steps: BlackboardStep[] = stepsList.map((s: any, idx: number) => {
+          const stepNum = s.step || idx + 1;
+          const mdEntry = stepMarkdownMap.get(stepNum);
+          const isJsonRobotic = /^(establish|present|show|create|draw|display|render)\s+/i.test(s.explanation || '');
+          let explanation = s.explanation || s.description || '';
+          if (mdEntry?.text && (isJsonRobotic || mdEntry.text.length > explanation.length)) {
+            explanation = mdEntry.text;
+          }
+          if (!explanation) {
+            explanation = fallbackSpatial.stepBlueprints[idx]?.explanation || '';
+          }
 
-            return {
-              step: stepNum,
-              title: s.title || fallbackSpatial.stepBlueprints[idx]?.title || `Step ${stepNum}`,
-              explanation,
-              elements: normalizedElements,
-            };
-          });
+          const rawElements =
+            s.elements && s.elements.length > 0
+              ? s.elements
+              : fallbackSpatial.stepBlueprints[idx]?.elements || [];
+          const normalizedElements = PromptPipeline.getInstance().validateAndNormalizeElements(
+            rawElements,
+            fallbackSpatial.stepBlueprints[idx]?.elements || []
+          );
 
           return {
-            steps,
-            reasoning: parsed.reasoning || extractedReasoning,
-            rawJson,
+            step: stepNum,
+            title: s.title || mdEntry?.title || fallbackSpatial.stepBlueprints[idx]?.title || `Step ${stepNum}`,
+            explanation,
+            elements: normalizedElements,
           };
-        }
-      } catch (err) {
-        console.warn('Failed to parse AI JSON, falling back to spatial blueprint:', err);
+        });
+
+        return {
+          steps,
+          reasoning: parsedReasoning || extractedReasoning,
+          rawJson: repairedJson,
+        };
       }
+    }
+
+    // Even if JSON failed completely, NEVER throw away the LLM's real spoken Markdown steps!
+    if (stepMarkdownMap.size > 0) {
+      const mdEntries = Array.from(stepMarkdownMap.entries()).sort((a, b) => a[0] - b[0]);
+      const steps: BlackboardStep[] = mdEntries.map(([stepNum, entry], idx) => {
+        const fb = fallbackSpatial.stepBlueprints[idx] || fallbackSpatial.stepBlueprints[fallbackSpatial.stepBlueprints.length - 1];
+        return {
+          step: stepNum,
+          title: entry.title || fb?.title || `Step ${stepNum}`,
+          explanation: entry.text,
+          elements: fb?.elements || [],
+        };
+      });
+      return {
+        steps,
+        reasoning: extractedReasoning,
+        rawJson: JSON.stringify(steps, null, 2),
+      };
     }
 
     // Direct fallback to spatial blueprint
@@ -1520,6 +1560,50 @@ INSTRUCTIONS FOR DRAWING AGENT & VOICE TEACHER:
       reasoning: extractedReasoning,
       rawJson: JSON.stringify(fallbackSpatial.stepBlueprints, null, 2),
     };
+  }
+
+  private recoverTruncatedStepObjects(raw: string): any[] {
+    const recovered: any[] = [];
+    let depth = 0;
+    let inStr = false;
+    let escape = false;
+    let objStart = -1;
+
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (escape) {
+        escape = false;
+        continue;
+      }
+      if (ch === '\\' && inStr) {
+        escape = true;
+        continue;
+      }
+      if (ch === '"') {
+        inStr = !inStr;
+        continue;
+      }
+      if (inStr) continue;
+
+      if (ch === '{') {
+        if (depth === 0 || (depth === 1 && raw.slice(0, i).includes('"steps"'))) {
+          objStart = i;
+        }
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (objStart !== -1 && (depth === 0 || depth === 1)) {
+          try {
+            const candidate = JSON.parse(raw.slice(objStart, i + 1).replace(/,\s*([}\]])/g, '$1'));
+            if (candidate && (candidate.title || candidate.elements || candidate.explanation)) {
+              recovered.push(candidate);
+            }
+          } catch {}
+          objStart = -1;
+        }
+      }
+    }
+    return recovered;
   }
 
   public compileDirectVerifiedPlan(

@@ -15,6 +15,7 @@ import {
   recordPreference,
   recordPreferencePair,
 } from '../src/services/PreferenceDatasetService';
+import { AgentOrchestrator } from '../src/services/AgentOrchestrator';
 
 describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
   beforeEach(() => {
@@ -167,5 +168,41 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
     expect(onTopic.pedagogicalReward).toBeGreaterThan(offTopic.pedagogicalReward);
     const logsJsonl = exportAllInteractionsJSONL();
     expect(logsJsonl.split('\n').length).toBe(2);
+  });
+
+  it('recovers truncated JSON steps and keeps LLM Markdown audio instead of canned fallback', () => {
+    const orchestrator = AgentOrchestrator.getInstance() as any;
+    const pedagogy = orchestrator.deconstructPedagogy('what are numbers');
+    const spatial = orchestrator.architectSpatialBlueprint(pedagogy);
+
+    const truncatedResponse = [
+      '### Step 1: Counting Dots',
+      'Numbers help us count how many apples or dots we have in front of us!',
+      '',
+      '### Step 2: Comparing Numbers',
+      'Five is bigger than two because it has more dots.',
+      '',
+      '```json',
+      '{"steps":[{"step":1,"title":"Counting Dots","explanation":"Count the dots!","elements":[{"id":"d1","type":"circle","color":"#00f0ff","strokeWidth":2,"start":{"x":200,"y":250},"radius":20}]},',
+      '{"step":2,"title":"Comparing', // truncated mid-step!
+    ].join('\n');
+
+    const parsed = orchestrator.parseAgentPlan(truncatedResponse, spatial);
+    expect(parsed.steps.length).toBe(1);
+    expect(parsed.steps[0].title).toBe('Counting Dots');
+    expect(parsed.steps[0].explanation).toContain('apples or dots');
+
+    const markdownOnlyResponse = [
+      '### Step 1: Meet the Circle',
+      'A circle is round like a wheel with no corners!',
+      '',
+      '### Step 2: Meet the Square',
+      'A square has four equal sides and four corners!',
+    ].join('\n');
+
+    const mdParsed = orchestrator.parseAgentPlan(markdownOnlyResponse, spatial);
+    expect(mdParsed.steps.length).toBe(2);
+    expect(mdParsed.steps[0].title).toBe('Meet the Circle');
+    expect(mdParsed.steps[0].explanation).toContain('round like a wheel');
   });
 });
