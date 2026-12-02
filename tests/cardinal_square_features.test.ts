@@ -7,8 +7,11 @@ import {
 import { buildAdaptiveSystemPrompt, buildScreenTeachInstruction } from '../src/services/prompts';
 import { generateEducatorReportMarkdown } from '../src/services/EducatorReport';
 import {
+  computePedagogicalReward,
+  exportDpoPairsJSONL,
   exportPreferenceDatasetJSONL,
   recordPreference,
+  recordPreferencePair,
 } from '../src/services/PreferenceDatasetService';
 
 describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
@@ -106,5 +109,36 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
     expect(row.teaching_style).toBe('direct');
     expect(row.mode).toBe('blackboard');
     expect(row.visual_steps_count).toBe(1);
+  });
+
+  it('computes pedagogical RLVR rewards and exports DPO chosen/rejected pairs', () => {
+    const goodScore = computePedagogicalReward({
+      response: 'Great start on your topic sentence! What concrete example could support your claim?',
+      gradeLevel: 'grades-6-8',
+      teachingStyle: 'socratic',
+      mode: 'agent',
+    });
+    const badScore = computePedagogicalReward({
+      response: 'Of course! Subject A connects to Context B with baseline components.',
+      gradeLevel: 'grades-6-8',
+      teachingStyle: 'socratic',
+      mode: 'agent',
+    });
+    expect(goodScore).toBeGreaterThan(badScore);
+
+    saveLearnerProfile({ gradeLevel: 'grades-6-8', teachingStyle: 'socratic' });
+    recordPreferencePair({
+      mode: 'agent',
+      prompt: 'Check my thesis statement',
+      chosen: 'Strong claim! What evidence from paragraph 2 backs it up?',
+      rejected: 'Here is your rewritten essay: ...',
+    });
+
+    const dpoJsonl = exportDpoPairsJSONL();
+    const pair = JSON.parse(dpoJsonl.split('\n')[0]);
+    expect(pair.grade_level).toBe('grades-6-8');
+    expect(pair.teaching_style).toBe('socratic');
+    expect(pair.chosen[0].content).toContain('What evidence');
+    expect(pair.rejected[0].content).toContain('rewritten essay');
   });
 });

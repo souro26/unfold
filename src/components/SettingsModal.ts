@@ -9,7 +9,9 @@ import {
   saveLearnerProfile,
 } from '../services/LearnerProfile';
 import {
+  exportDpoPairsJSONL,
   exportPreferenceDatasetJSONL,
+  loadDpoPairs,
   loadPreferenceRecords,
 } from '../services/PreferenceDatasetService';
 import { ExportService } from '../services/export';
@@ -121,7 +123,10 @@ export class SettingsModalComponent {
               </div>
               <div class="form-group">
                 <button type="button" class="btn-secondary" id="exportRlhfDatasetBtn">
-                  Export RLHF Feedback Dataset (.jsonl) — ${loadPreferenceRecords().length} rated
+                  Export RLHF Telemetry (.jsonl) — ${loadPreferenceRecords().length} rated
+                </button>
+                <button type="button" class="btn-secondary" id="exportDpoPairsBtn" style="margin-top:6px;">
+                  Export DPO Training Pairs (.jsonl) — ${loadDpoPairs().length} pairs
                 </button>
               </div>
             </div>
@@ -185,6 +190,10 @@ export class SettingsModalComponent {
     overlay.querySelector('#exportRlhfDatasetBtn')?.addEventListener('click', () => {
       const jsonl = exportPreferenceDatasetJSONL();
       ExportService.downloadFile(`unfold-rlhf-preferences-${Date.now()}.jsonl`, jsonl || '', 'application/x-ndjson');
+    });
+    overlay.querySelector('#exportDpoPairsBtn')?.addEventListener('click', () => {
+      const jsonl = exportDpoPairsJSONL();
+      ExportService.downloadFile(`unfold-dpo-pairs-${Date.now()}.jsonl`, jsonl || '', 'application/x-ndjson');
     });
 
     overlay.addEventListener('click', (e) => {
