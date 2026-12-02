@@ -2,6 +2,12 @@ import { Settings, LLMProvider } from '../types';
 import { getSettings, saveSettings } from '../services/ipc';
 import { StreamClient } from '../services/StreamClient';
 import { escapeHtml } from '../utils/helpers';
+import {
+  GradeLevel,
+  TeachingStyle,
+  loadLearnerProfile,
+  saveLearnerProfile,
+} from '../services/LearnerProfile';
 
 export class SettingsModalComponent {
   private modalEl: HTMLElement | null = null;
@@ -27,6 +33,7 @@ export class SettingsModalComponent {
       };
     }
 
+    const profile = loadLearnerProfile();
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.id = 'settingsModal';
@@ -34,7 +41,7 @@ export class SettingsModalComponent {
     overlay.innerHTML = `
       <div class="modal-card">
         <div class="modal-header">
-          <h2>Settings</h2>
+          <h2>Learning &amp; Tutor Settings</h2>
           <button class="modal-close-btn" id="closeSettingsBtn" aria-label="Close settings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20">
               <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -44,49 +51,71 @@ export class SettingsModalComponent {
         </div>
         <div class="settings-form">
           <div class="form-group">
-            <label for="providerSelect">LLM Provider</label>
-            <select id="providerSelect" class="setting-select">
-              <option value="nvidia" ${settings.llm_provider === 'nvidia' ? 'selected' : ''}>NVIDIA NIM (Free Open Source Models)</option>
-              <option value="gemini" ${settings.llm_provider === 'gemini' ? 'selected' : ''}>Google Gemini</option>
-              <option value="groq" ${settings.llm_provider === 'groq' ? 'selected' : ''}>Groq</option>
-              <option value="openai" ${settings.llm_provider === 'openai' ? 'selected' : ''}>OpenAI</option>
-              <option value="ollama" ${settings.llm_provider === 'ollama' ? 'selected' : ''}>Ollama (Local)</option>
-              <option value="llama_cpp" ${settings.llm_provider === 'llama_cpp' ? 'selected' : ''}>llama.cpp Sidecar (Local)</option>
+            <label for="settingsGradeSelect">Student Grade / Pace Level</label>
+            <select id="settingsGradeSelect" class="setting-select">
+              <option value="grades-3-5" ${profile.gradeLevel === 'grades-3-5' ? 'selected' : ''}>Grades 3–5 (Elementary)</option>
+              <option value="grades-6-8" ${profile.gradeLevel === 'grades-6-8' ? 'selected' : ''}>Grades 6–8 (Middle School)</option>
+              <option value="grades-9-12" ${profile.gradeLevel === 'grades-9-12' ? 'selected' : ''}>Grades 9–12 (High School)</option>
+              <option value="college-adult" ${profile.gradeLevel === 'college-adult' ? 'selected' : ''}>College / Adult</option>
             </select>
           </div>
           <div class="form-group">
-            <label for="modelInput">Teaching / Chat Model (The Brain)</label>
-            <input type="text" id="modelInput" class="setting-input" value="${escapeHtml(settings.model && !settings.model.includes('llama-3.3-70b') ? settings.model : 'nvidia/nemotron-3.5-bolt-e4b')}" placeholder="e.g. nvidia/nemotron-3.5-bolt-e4b" />
-            <span class="setting-hint" style="font-size:11px;color:var(--text-muted);margin-top:2px;display:block;">
-              NVIDIA options: <code>nvidia/nemotron-3.5-bolt-e4b</code>, <code>nvidia/nemotron-3-ultra-550b-a55b</code>
-            </span>
+            <label for="settingsStyleSelect">Coaching Style</label>
+            <select id="settingsStyleSelect" class="setting-select">
+              <option value="socratic" ${profile.teachingStyle === 'socratic' ? 'selected' : ''}>Socratic Coach (Guides with questions, never spoils answers)</option>
+              <option value="direct" ${profile.teachingStyle === 'direct' ? 'selected' : ''}>Direct Visual Teacher (Step-by-step worked explanations)</option>
+            </select>
           </div>
           <div class="form-group">
-            <label for="visionModelInput">Screen Vision Model (The Eyes)</label>
-            <input type="text" id="visionModelInput" class="setting-input" value="${escapeHtml(settings.vision_model || 'nvidia/nemotron-3.5-super-vl-120b-a12b')}" placeholder="e.g. nvidia/nemotron-3.5-super-vl-120b-a12b" />
-            <span class="setting-hint" style="font-size:11px;color:var(--text-muted);margin-top:2px;display:block;">
-              Used for Screen Teach & UI reasoning: <code>nvidia/nemotron-3.5-super-vl-120b-a12b</code>, <code>nvidia/nemotron-3.5-parse</code>
-            </span>
-          </div>
-          <div class="form-group">
-            <label for="ttsSelect">Voice Narration Engine (The Voice)</label>
+            <label for="ttsSelect">Voice Narration Engine</label>
             <select id="ttsSelect" class="setting-select">
-              <option value="nvidia" ${settings.tts_provider !== 'system' ? 'selected' : ''}>NVIDIA Neural TTS (nvidia/magpie-tts-zeroshot - Natural)</option>
-              <option value="system" ${settings.tts_provider === 'system' ? 'selected' : ''}>Local System Speech (Windows Speech Synthesis)</option>
+              <option value="nvidia" ${settings.tts_provider !== 'system' ? 'selected' : ''}>Natural Neural Voice (Recommended)</option>
+              <option value="system" ${settings.tts_provider === 'system' ? 'selected' : ''}>Device System Voice (Offline)</option>
             </select>
           </div>
-          <div class="form-group">
-            <label for="accessCodeInput">Access Code (Optional, Web Proxy)</label>
-            <input type="password" id="accessCodeInput" class="setting-input" value="" placeholder="Leave blank unless server requires an access code" />
-            <span class="setting-hint" style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block;">
-              Held in memory only. Web mode routes AI, TTS, and STT securely through <code>/api/*</code>.
-            </span>
-          </div>
-          <div class="form-group" id="apiKeyGroup">
-            <label for="apiKeyInput" id="apiKeyLabel">Desktop Local / BYOK API Key</label>
-            <input type="password" id="apiKeyInput" class="setting-input" value="${escapeHtml(settings.api_key || '')}" placeholder="Enter your API key" />
-            <span class="setting-hint" id="apiKeyHint" style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block;"></span>
-          </div>
+
+          <details class="advanced-settings-details">
+            <summary class="advanced-settings-summary">Advanced AI &amp; API Settings (Educators / Admins)</summary>
+            <div class="advanced-settings-body">
+              <div class="form-group">
+                <label for="providerSelect">LLM Provider</label>
+                <select id="providerSelect" class="setting-select">
+                  <option value="nvidia" ${settings.llm_provider === 'nvidia' ? 'selected' : ''}>NVIDIA NIM (Free Open Source Models)</option>
+                  <option value="gemini" ${settings.llm_provider === 'gemini' ? 'selected' : ''}>Google Gemini</option>
+                  <option value="groq" ${settings.llm_provider === 'groq' ? 'selected' : ''}>Groq</option>
+                  <option value="openai" ${settings.llm_provider === 'openai' ? 'selected' : ''}>OpenAI</option>
+                  <option value="ollama" ${settings.llm_provider === 'ollama' ? 'selected' : ''}>Ollama (Local)</option>
+                  <option value="llama_cpp" ${settings.llm_provider === 'llama_cpp' ? 'selected' : ''}>llama.cpp Sidecar (Local)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="modelInput">Teaching / Chat Model (The Brain)</label>
+                <input type="text" id="modelInput" class="setting-input" value="${escapeHtml(settings.model && !settings.model.includes('llama-3.3-70b') ? settings.model : 'nvidia/nemotron-3.5-bolt-e4b')}" placeholder="e.g. nvidia/nemotron-3.5-bolt-e4b" />
+                <span class="setting-hint" style="font-size:11px;color:var(--text-muted);margin-top:2px;display:block;">
+                  NVIDIA options: <code>nvidia/nemotron-3.5-bolt-e4b</code>, <code>nvidia/nemotron-3-ultra-550b-a55b</code>
+                </span>
+              </div>
+              <div class="form-group">
+                <label for="visionModelInput">Screen Vision Model (The Eyes)</label>
+                <input type="text" id="visionModelInput" class="setting-input" value="${escapeHtml(settings.vision_model || 'nvidia/nemotron-3.5-super-vl-120b-a12b')}" placeholder="e.g. nvidia/nemotron-3.5-super-vl-120b-a12b" />
+                <span class="setting-hint" style="font-size:11px;color:var(--text-muted);margin-top:2px;display:block;">
+                  Used for Screen Teach & UI reasoning: <code>nvidia/nemotron-3.5-super-vl-120b-a12b</code>, <code>nvidia/nemotron-3.5-parse</code>
+                </span>
+              </div>
+              <div class="form-group">
+                <label for="accessCodeInput">Access Code (Optional, Web Proxy)</label>
+                <input type="password" id="accessCodeInput" class="setting-input" value="" placeholder="Leave blank unless server requires an access code" />
+                <span class="setting-hint" style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block;">
+                  Held in memory only. Web mode routes AI, TTS, and STT securely through <code>/api/*</code>.
+                </span>
+              </div>
+              <div class="form-group" id="apiKeyGroup">
+                <label for="apiKeyInput" id="apiKeyLabel">Desktop Local / BYOK API Key</label>
+                <input type="password" id="apiKeyInput" class="setting-input" value="${escapeHtml(settings.api_key || '')}" placeholder="Enter your API key" />
+                <span class="setting-hint" id="apiKeyHint" style="font-size:11px;color:var(--text-muted);margin-top:4px;display:block;"></span>
+              </div>
+            </div>
+          </details>
         </div>
         <div class="modal-footer">
           <button class="btn-secondary" id="cancelSettingsBtn">Cancel</button>
@@ -162,6 +191,15 @@ export class SettingsModalComponent {
 
   public async save(): Promise<void> {
     if (!this.modalEl) return;
+    const gradeSelect = this.modalEl.querySelector('#settingsGradeSelect') as HTMLSelectElement | null;
+    const styleSelect = this.modalEl.querySelector('#settingsStyleSelect') as HTMLSelectElement | null;
+    if (gradeSelect && styleSelect) {
+      saveLearnerProfile({
+        gradeLevel: (gradeSelect.value as GradeLevel) || 'grades-6-8',
+        teachingStyle: (styleSelect.value as TeachingStyle) || 'socratic',
+      });
+    }
+
     const providerSelect = this.modalEl.querySelector('#providerSelect') as HTMLSelectElement;
     const modelInput = this.modalEl.querySelector('#modelInput') as HTMLInputElement;
     const visionModelInput = this.modalEl.querySelector('#visionModelInput') as HTMLInputElement;

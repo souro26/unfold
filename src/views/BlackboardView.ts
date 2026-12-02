@@ -268,6 +268,7 @@ export class BlackboardView {
     this.exportExcalidrawBtn?.addEventListener('click', () => this.exportDiagram('excalidraw'));
     this.exportPlantUMLBtn?.addEventListener('click', () => this.exportDiagram('plantuml'));
     this.exportManimBtn?.addEventListener('click', () => this.exportDiagram('manim'));
+    document.getElementById('exportNotes')?.addEventListener('click', () => this.exportDiagram('notes'));
 
     window.addEventListener('resize', () => {
       if (this.isOpen()) this.resizeCanvas();
@@ -1597,6 +1598,17 @@ export class BlackboardView {
     } else if (format === 'manim') {
       const code = ExportService.toManim(this.currentSteps);
       ExportService.downloadFile('scene.py', code, 'text/x-python');
+    } else if (format === 'notes') {
+      const title = this.titleEl?.textContent?.trim() || 'Unfold Lesson Notes';
+      const md = [
+        `# ${title}`,
+        '',
+        ...this.currentSteps.map(
+          (s, idx) => `## Step ${idx + 1}: ${s.title || 'Concept'}\n\n${s.explanation || ''}\n`
+        ),
+      ].join('\n');
+      ExportService.downloadFile('unfold-lesson-notes.md', md, 'text/markdown');
+      this.flashBezel('Saved .md');
     } else {
       const pluginExport = PluginManager.getInstance().executeExport(format, this.currentSteps);
       if (pluginExport) {

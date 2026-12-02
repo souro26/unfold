@@ -160,3 +160,28 @@
   background: #00f0ff;
   transform: translateY(-1px);
 }
+
+.advanced-settings-details {
+  margin-top: 4px;
+  border: 1px solid #e6dfd3;
+  border-radius: 12px;
+  background: #faf8f4;
+  padding: 10px 14px;
+}
+
+.advanced-settings-summary {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #57534e;
+  cursor: pointer;
+  user-select: none;
+}
+
+.advanced-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e6dfd3;
+}

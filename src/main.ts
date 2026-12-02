@@ -252,6 +252,28 @@ export class App {
     reportBtn?.addEventListener('click', () => {
       this.openEducatorReport();
     });
+
+    const checkWorkBtn = document.getElementById('composerCheckWorkBtn');
+    checkWorkBtn?.addEventListener('click', () => {
+      const draft = this.composer.getValue().trim();
+      const attachments = this.composer.getAttachments();
+      if (!draft && attachments.length === 0) {
+        this.agentPanel.open();
+        this.composer.show();
+        this.composer.setPlaceholder('Paste your paragraph, math steps, or attach a file, then click ✓ Check…');
+        this.composer.focus();
+        return;
+      }
+      const rubricPrompt =
+        `[STUDENT WORK CHECK — STEP-BY-STEP RUBRIC]\n` +
+        `Review my work below at my grade level:\n` +
+        `1. Start with ONE specific strength.\n` +
+        `2. Point out the single most important step, sentence, or line to improve next.\n` +
+        `3. End with ONE guiding question or small hint so I can revise it myself (do NOT rewrite it for me).\n\n` +
+        (draft || '(See attached student work)');
+      this.composer.setValue(rubricPrompt);
+      this.composer.submit();
+    });
   }
 
   public openEducatorReport(): void {
