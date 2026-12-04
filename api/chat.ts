@@ -330,6 +330,22 @@ function buildUpstreamRequest(
       }
     }
 
+    const payload: Record<string, unknown> = {
+      model,
+      messages: openaiMessages,
+      max_tokens: isGroq
+        ? input.max_tokens
+        : Math.min(Math.max(input.max_tokens, 2048), MAX_TOKENS_CAP),
+      temperature: input.temperature,
+      stream: true,
+    };
+
+    // Disable chain-of-thought reasoning on NVIDIA Nemotron 3.5 models so they
+    // don't burn max_tokens on delta.reasoning_content with an empty delta.content.
+    if (!isGroq) {
+      payload.chat_template_kwargs = { enable_thinking: false };
+    }
+
     return {
       url: endpoint,
       init: {
@@ -338,13 +354,7 @@ function buildUpstreamRequest(
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
         },
-        body: JSON.stringify({
-          model,
-          messages: openaiMessages,
-          max_tokens: input.max_tokens,
-          temperature: input.temperature,
-          stream: true,
-        }),
+        body: JSON.stringify(payload),
       },
     };
   }
@@ -387,6 +397,10 @@ function normalizeSSEStream(
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
   let emittedAnyDelta = false;
+  let emittedAnyError = false;
+  let sawReasoningOnly = false;
+  let lastFinishReason: string | null = null;
+  let sentDone = false;
 
   const emitDelta = (controller: ReadableStreamDefaultController<Uint8Array>, text: string) => {
     if (!text) return;
@@ -399,11 +413,34 @@ function normalizeSSEStream(
   };
 
   const emitStreamError = (controller: ReadableStreamDefaultController<Uint8Array>, message: string) => {
+    emittedAnyError = true;
     const event = JSON.stringify({
       type: 'error',
       error: { message },
     });
     controller.enqueue(encoder.encode(`data: ${event}\n\n`));
+  };
+
+  const emitEmptyStreamErrorIfNeeded = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    if (emittedAnyDelta || emittedAnyError) return;
+    if (
+      lastFinishReason === 'SAFETY' ||
+      lastFinishReason === 'RECITATION' ||
+      lastFinishReason === 'content_filter'
+    ) {
+      emitStreamError(controller, 'AI provider blocked the response due to safety filtering.');
+      return;
+    }
+    if (lastFinishReason === 'length' || lastFinishReason === 'MAX_TOKENS') {
+      emitStreamError(
+        controller,
+        sawReasoningOnly
+          ? 'AI provider spent its token limit on internal reasoning. Please retry.'
+          : 'AI provider hit its token limit before generating text. Please retry.'
+      );
+      return;
+    }
+    emitStreamError(controller, 'AI provider returned an empty response. Please retry.');
   };
 
   const processLine = (line: string, controller: ReadableStreamDefaultController<Uint8Array>): boolean => {
@@ -412,10 +449,9 @@ function normalizeSSEStream(
     const jsonStr = trimmed.slice(5).trimStart();
     if (!jsonStr) return false;
     if (jsonStr === '[DONE]') {
-      if (!emittedAnyDelta) {
-        emitStreamError(controller, 'AI provider returned an empty response. Please retry.');
-      }
+      emitEmptyStreamErrorIfNeeded(controller);
       controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      sentDone = true;
       return true;
     }
 
@@ -426,14 +462,25 @@ function normalizeSSEStream(
         return false;
       }
       if (provider === 'gemini') {
-        const parts = parsed?.candidates?.[0]?.content?.parts;
+        const candidate = parsed?.candidates?.[0];
+        if (typeof candidate?.finishReason === 'string' && candidate.finishReason) {
+          lastFinishReason = candidate.finishReason;
+        }
+        const parts = candidate?.content?.parts;
         if (Array.isArray(parts)) {
           for (const p of parts) {
             if (typeof p?.text === 'string') emitDelta(controller, p.text);
           }
         }
       } else {
-        const text = parsed?.choices?.[0]?.delta?.content ?? parsed?.choices?.[0]?.message?.content;
+        const choice = parsed?.choices?.[0];
+        if (typeof choice?.finish_reason === 'string' && choice.finish_reason) {
+          lastFinishReason = choice.finish_reason;
+        }
+        if (typeof choice?.delta?.reasoning_content === 'string' && choice.delta.reasoning_content) {
+          sawReasoningOnly = true;
+        }
+        const text = choice?.delta?.content ?? choice?.message?.content;
         if (typeof text === 'string') emitDelta(controller, text);
       }
     } catch {
@@ -463,7 +510,10 @@ function normalizeSSEStream(
         if (buffer.trim()) {
           processLine(buffer, controller);
         }
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        if (!sentDone) {
+          emitEmptyStreamErrorIfNeeded(controller);
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        }
         controller.close();
       } catch (err) {
         controller.error(err);

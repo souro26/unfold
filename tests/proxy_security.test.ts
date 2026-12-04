@@ -307,4 +307,57 @@ describe('API Proxy Security & Abuse Prevention', () => {
     expect(qBody).toContain('"type":"content_block_delta"');
     expect(qBody).toContain('Hello from Groq!');
   });
+
+  it('disables thinking and enforces token floor for NVIDIA NIM, and surfaces reasoning-limit errors', async () => {
+    const token = await mintToken(TEST_ENV, undefined, '10.0.0.2');
+    const chatLimiter = new SlidingWindowRateLimiter({ windowMs: 60_000, maxPerWindow: 20, maxPerDay: 100 });
+    const nvidiaEnv = {
+      NODE_ENV: 'test',
+      NVIDIA_API_KEY: 'nvapi-test-key',
+      UNFOLD_SESSION_SECRET: TEST_ENV.UNFOLD_SESSION_SECRET,
+      ALLOWED_ORIGINS: TEST_ENV.ALLOWED_ORIGINS,
+    };
+
+    const reasoningOnlyStream = new ReadableStream({
+      start(c) {
+        c.enqueue(
+          new TextEncoder().encode(
+            'data: {"choices":[{"delta":{"reasoning_content":"Thinking..."}}]}\n\n' +
+              'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n' +
+              'data: [DONE]\n\n'
+          )
+        );
+        c.close();
+      },
+    });
+
+    let capturedBody: any = null;
+    const nvidiaFetch = async (url: string, init?: RequestInit) => {
+      expect(url).toContain('integrate.api.nvidia.com');
+      capturedBody = JSON.parse(String(init?.body || '{}'));
+      return new Response(reasoningOnlyStream, { status: 200 });
+    };
+
+    const req = new Request('https://unfold-sand.vercel.app/api/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'x-forwarded-for': '10.0.0.2',
+      },
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: 'Explain this screen' }],
+        max_tokens: 1024,
+      }),
+    });
+
+    const res = await handleChatRequest(req, { env: nvidiaEnv, limiter: chatLimiter, fetchImpl: nvidiaFetch as any });
+    expect(res.status).toBe(200);
+    expect(capturedBody.chat_template_kwargs).toEqual({ enable_thinking: false });
+    expect(capturedBody.max_tokens).toBe(2048);
+
+    const body = await res.text();
+    expect(body).toContain('"type":"error"');
+    expect(body).toContain('internal reasoning');
+  });
 });
