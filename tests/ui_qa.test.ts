@@ -17,6 +17,7 @@ function setupFullDOM(): void {
       <div id="sidebar" class="sidebar">
         <button id="sidebarToggle" class="sidebar-toggle"></button>
         <button id="newChatBtn" class="sidebar-btn"></button>
+        <button id="searchBtn" class="sidebar-btn"></button>
         <button id="clickThroughToggle" class="click-through-toggle">
           <span id="ctStatus" class="ct-status">OFF</span>
         </button>
@@ -231,6 +232,36 @@ describe('End-to-End UI & QA Test Suite', () => {
       (document.getElementById('deleteChatYesBtn') as HTMLButtonElement)?.click();
       expect(document.getElementById('deleteChatConfirmModal')).toBeNull();
       expect(delSpy).toHaveBeenCalledWith(conv2.id);
+    });
+
+    it('search button opens search modal, filters chats, and selects clicked result', () => {
+      const app = new App();
+      const conv1 = app.getActiveConversation()!;
+      const conv2 = storage.createNewConversation('Quadratic Equations');
+      storage.addMessageToConversation(conv2.id, {
+        role: 'user',
+        content: 'Explain completing the square',
+        timestamp: Date.now(),
+      });
+      app.selectConversation(conv1.id);
+
+      const selectSpy = vi.spyOn(app, 'selectConversation');
+      (document.getElementById('searchBtn') as HTMLButtonElement)?.click();
+
+      const modal = document.getElementById('searchConversationsModal');
+      expect(modal).not.toBeNull();
+
+      const input = document.getElementById('searchConversationsInput') as HTMLInputElement;
+      input.value = 'completing the square';
+      input.dispatchEvent(new Event('input'));
+
+      const results = document.querySelectorAll('.search-result-item');
+      expect(results.length).toBe(1);
+      expect((results[0] as HTMLElement).dataset.id).toBe(conv2.id);
+
+      (results[0] as HTMLButtonElement).click();
+      expect(document.getElementById('searchConversationsModal')).toBeNull();
+      expect(selectSpy).toHaveBeenCalledWith(conv2.id);
     });
   });
 

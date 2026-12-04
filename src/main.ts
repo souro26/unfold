@@ -1587,6 +1587,13 @@ export class App {
         return;
       }
 
+      // Ctrl/Cmd + K: Search Conversations
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        this.sidebar.openSearchModal();
+        return;
+      }
+
       // Ctrl/Cmd + N: New Chat
       if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
         e.preventDefault();
