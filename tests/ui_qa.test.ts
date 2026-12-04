@@ -198,7 +198,7 @@ describe('End-to-End UI & QA Test Suite', () => {
       expect(app.getActiveConversation()!.id).not.toBe(firstId);
     });
 
-    it('delete button inside conversation list triggers deletion without selecting item', () => {
+    it('delete button prompts Delete chat? with Yes/No and only deletes on Yes', () => {
       const app = new App();
       const conv1 = app.getActiveConversation()!;
       const conv2 = storage.createNewConversation('Chat To Delete');
@@ -213,6 +213,21 @@ describe('End-to-End UI & QA Test Suite', () => {
       const delBtn = itemToDelete?.querySelector('.delete-conv-btn') as HTMLButtonElement;
       delBtn?.click();
 
+      // Modal appears, deletion has not fired yet
+      const modal = document.getElementById('deleteChatConfirmModal');
+      expect(modal).not.toBeNull();
+      expect(modal?.textContent).toContain('Delete chat?');
+      expect(delSpy).not.toHaveBeenCalled();
+
+      // Clicking No cancels without deleting
+      (document.getElementById('deleteChatNoBtn') as HTMLButtonElement)?.click();
+      expect(document.getElementById('deleteChatConfirmModal')).toBeNull();
+      expect(delSpy).not.toHaveBeenCalled();
+
+      // Clicking delete again and confirming Yes deletes the chat
+      delBtn?.click();
+      (document.getElementById('deleteChatYesBtn') as HTMLButtonElement)?.click();
+      expect(document.getElementById('deleteChatConfirmModal')).toBeNull();
       expect(delSpy).toHaveBeenCalledWith(conv2.id);
     });
   });

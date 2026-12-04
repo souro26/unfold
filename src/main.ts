@@ -37,6 +37,7 @@ import { loadLearnerProfile } from './services/LearnerProfile';
 import { generateEducatorReportMarkdown } from './services/EducatorReport';
 import { logInteraction } from './services/PreferenceDatasetService';
 import { escapeHtml } from './utils/helpers';
+import { buildConversationHistoryPayload } from './utils/chatContext';
 import {
   extractSpeakableSentences,
   parsePointingTags,
@@ -58,7 +59,7 @@ export class App {
   private companion: CompanionController = new CompanionController();
   private voiceInput: VoiceInputService;
   private callManager: CallManager;
-  private sessionMemory: SessionMemory = new SessionMemory(8);
+  private sessionMemoryByChat: Map<string, SessionMemory> = new Map();
   private messagesContainer: HTMLElement;
 
   constructor() {
@@ -134,7 +135,7 @@ export class App {
       },
       onAiResponse: (reply) => {
         this.screenTeachView.setBannerText(reply);
-        this.sessionMemory.addTurn({
+        this.getSessionMemory().addTurn({
           changeLevel: 'minor',
           screenText: '',
           explanation: reply,
@@ -150,10 +151,13 @@ export class App {
           ? await this.screenTeachView.captureCurrentFrameWithMetadata()
           : undefined;
         const profile = loadLearnerProfile();
+        const priorHistory = this.activeConversationId
+          ? getConversationHistory(this.activeConversationId)
+          : [];
         const contextPrompt = buildScreenTeachInstruction({
           changeLevel: 'minor',
           userQuestion: question,
-          lectureContext: this.sessionMemory.formatPromptContext(),
+          lectureContext: this.getSessionMemory().formatPromptContext(),
           learnerProfile: profile,
         });
         let reply = '';
@@ -162,7 +166,8 @@ export class App {
             system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
             messages: this.buildScreenTeachMessages(
               frame ? `${contextPrompt}\n[Screenshot size: ${frame.width}x${frame.height}]` : contextPrompt,
-              frame?.base64
+              frame?.base64,
+              priorHistory
             ),
             max_tokens: 1024,
           },
@@ -185,7 +190,6 @@ export class App {
     this.screenTeachView = new ScreenTeachView({
       onExit: () => {
         this.callManager.endCall();
-        this.sessionMemory.reset();
         this.composer.setPlaceholder('Message Unfold…');
         this.composer.hide();
         this.agentPanel.close();
@@ -265,7 +269,7 @@ export class App {
     const conv = this.getActiveConversation();
     const reportMd = generateEducatorReportMarkdown({
       profile: loadLearnerProfile(),
-      turns: this.sessionMemory.getTurns(),
+      turns: this.getSessionMemory(conv?.id).getTurns(),
       messages: conv?.messages || [],
       topicTitle: conv?.title,
       learnedTopics: LearnerContextStore.getInstance().getRecentTopicsSync(10),
@@ -278,6 +282,30 @@ export class App {
       timestamp: Date.now(),
     });
     this.scrollToBottom();
+  }
+
+  public getSessionMemory(convId: string | null = this.activeConversationId): SessionMemory {
+    const key = convId || '__default__';
+    let mem = this.sessionMemoryByChat.get(key);
+    if (!mem) {
+      mem = new SessionMemory(10);
+      if (convId) {
+        const history = getConversationHistory(convId);
+        for (const msg of history.slice(-10)) {
+          if (msg.role === 'assistant' && msg.content?.trim()) {
+            mem.addTurn({
+              changeLevel: 'minor',
+              screenText: '',
+              explanation: msg.content.slice(0, 300),
+              triggerType: 'user_question',
+              topicHint: 'Chat Context',
+            });
+          }
+        }
+      }
+      this.sessionMemoryByChat.set(key, mem);
+    }
+    return mem;
   }
 
   public getActiveConversation(): Conversation | undefined {
@@ -456,6 +484,7 @@ export class App {
 
   public handleDeleteConversation(id: string): void {
     deleteConversation(id);
+    this.sessionMemoryByChat.delete(id);
     DocumentRAGService.getInstance().clearConversation(id);
     this.conversations = loadConversations();
     if (this.activeConversationId === id) {
@@ -550,30 +579,36 @@ export class App {
   private buildScreenTeachMessages(
     prompt: string,
     imageBase64?: string,
-    history?: Array<{ role: string; content: string }>
+    history?: Message[]
   ) {
-    const msgs: Array<{ role: 'user' | 'assistant'; content: any }> = [];
-    if (history && history.length > 0) {
-      for (const h of history.slice(-6)) {
-        if ((h.role === 'user' || h.role === 'assistant') && h.content?.trim()) {
-          msgs.push({ role: h.role, content: h.content.slice(0, 1000) });
-        }
+    const msgs: Array<{ role: 'user' | 'assistant'; content: any }> =
+      history && history.length > 0 ? buildConversationHistoryPayload(history, 12) : [];
+
+    // Ensure strict role alternation if the last history item was already 'user'
+    const userContent = !imageBase64
+      ? prompt
+      : [
+          {
+            type: 'image' as const,
+            source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: imageBase64 },
+          },
+          { type: 'text' as const, text: prompt },
+        ];
+
+    if (msgs.length > 0 && msgs[msgs.length - 1].role === 'user' && typeof msgs[msgs.length - 1].content === 'string') {
+      const prevUserText = msgs.pop()!.content as string;
+      if (typeof userContent === 'string') {
+        msgs.push({ role: 'user', content: `${prevUserText}\n\n${userContent}` });
+      } else {
+        msgs.push({
+          role: 'user',
+          content: [userContent[0], { type: 'text' as const, text: `${prevUserText}\n\n${userContent[1].text}` }],
+        });
       }
-    }
-    if (!imageBase64) {
-      msgs.push({ role: 'user', content: prompt });
       return msgs;
     }
-    msgs.push({
-      role: 'user',
-      content: [
-        {
-          type: 'image' as const,
-          source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: imageBase64 },
-        },
-        { type: 'text' as const, text: prompt },
-      ],
-    });
+
+    msgs.push({ role: 'user', content: userContent });
     return msgs;
   }
 
@@ -591,12 +626,19 @@ export class App {
     this.screenTeachView.clearPointer();
     this.screenTeachView.setAnalyzingStatus(true);
 
+    if (!this.activeConversationId) {
+      this.startNewChat();
+    }
+    const priorHistory = this.activeConversationId
+      ? getConversationHistory(this.activeConversationId)
+      : [];
+
     const profile = loadLearnerProfile();
     const instruction = buildScreenTeachInstruction({
       changeLevel,
       forced: opts.forced,
       reviewWork: opts.reviewWork,
-      lectureContext: this.sessionMemory.formatPromptContext(),
+      lectureContext: this.getSessionMemory().formatPromptContext(),
       learnerProfile: profile,
     });
 
@@ -609,7 +651,8 @@ export class App {
             system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
             messages: this.buildScreenTeachMessages(
               `${instruction}\n[Screenshot size: ${frame.width}x${frame.height}]`,
-              frame.base64
+              frame.base64,
+              priorHistory
             ),
             max_tokens: 1024,
           },
@@ -637,13 +680,28 @@ export class App {
         if (parsed.point && this.screenTeachView.isActive()) {
           this.screenTeachView.pointAtImageCoordinate(parsed.point.x, parsed.point.y, parsed.point.label);
         }
-        this.sessionMemory.addTurn({
+        this.getSessionMemory().addTurn({
           changeLevel,
           screenText: '',
           explanation: parsed.cleanText,
           triggerType: opts.forced ? 'repeat_request' : 'auto',
           topicHint: 'Screen Teach',
         });
+
+        if (this.activeConversationId) {
+          const explainMsg: Message = {
+            role: 'assistant',
+            content: parsed.cleanText,
+            timestamp: Date.now(),
+          };
+          addMessageToConversation(this.activeConversationId, explainMsg);
+          this.conversations = loadConversations();
+          this.sidebar.renderConversations(this.conversations, this.activeConversationId);
+          if (this.messagesContainer && this.messagesContainer.style.display !== 'none') {
+            this.appendMessageDOM(explainMsg);
+            this.scrollToBottom();
+          }
+        }
       } else if (outcome.status === 'completed') {
         this.screenTeachView.setBannerText('AI provider returned an empty response. Please try clicking ✦ Explain again.');
       }
@@ -774,7 +832,7 @@ export class App {
         const contextPrompt = buildScreenTeachInstruction({
           changeLevel: 'minor',
           userQuestion: agentInputPrompt,
-          lectureContext: this.sessionMemory.formatPromptContext(),
+          lectureContext: this.getSessionMemory().formatPromptContext(),
           learnerProfile: profile,
         });
         const outcome = await this.companion.runRequest(async (ctx) => {
@@ -842,7 +900,7 @@ export class App {
           );
         }
 
-        this.sessionMemory.addTurn({
+        this.getSessionMemory().addTurn({
           changeLevel: 'minor',
           screenText: '',
           explanation: parsedTags.cleanText,

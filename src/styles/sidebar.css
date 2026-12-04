@@ -308,3 +308,76 @@
   padding: 12px;
   border-top: 1px solid var(--border-color);
 }
+
+.delete-chat-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(28, 27, 24, 0.35);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.delete-chat-modal {
+  width: 100%;
+  max-width: 320px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 18px 40px rgba(28, 27, 24, 0.16);
+}
+
+.delete-chat-modal-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.delete-chat-modal-desc {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  margin-bottom: 16px;
+  word-break: break-word;
+}
+
+.delete-chat-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.delete-chat-btn {
+  padding: 7px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.delete-chat-btn.cancel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.delete-chat-btn.cancel:hover {
+  background: var(--bg-hover);
+}
+
+.delete-chat-btn.confirm {
+  background: var(--danger-color);
+  border: 1px solid var(--danger-color);
+  color: #ffffff;
+}
+
+.delete-chat-btn.confirm:hover {
+  filter: brightness(0.92);
+}

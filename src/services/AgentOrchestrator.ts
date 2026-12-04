@@ -2,6 +2,7 @@ import { BlackboardStep, DrawingElement, Point, Message } from '../types';
 import { getSettings, sendMessage } from './ipc';
 import { DecisionEngineLogger } from './DecisionEngineLogger';
 import { getConversationHistory } from './storage';
+import { buildConversationHistoryPayload } from '../utils/chatContext';
 import { PromptPipeline } from './PromptPipeline';
 import { LearnerContextStore } from './LearnerContextStore';
 import { formatLearnerProfilePrompt, loadLearnerProfile } from './LearnerProfile';
@@ -154,16 +155,7 @@ export class AgentOrchestrator {
       // -------------------------------------------------------------
       const settings = await getSettings();
       const llmStartTime = Date.now();
-      const historyPayload = priorHistory.slice(-6).map((m) => {
-        let clean = m.content
-          .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '')
-          .replace(/```(?:json)?[\s\S]*?```/gi, '')
-          .trim();
-        return {
-          role: m.role,
-          content: clean.slice(0, 1000),
-        };
-      });
+      const historyPayload = buildConversationHistoryPayload(priorHistory, 12);
       let rawResponse = await sendMessage(
         finalAgentPrompt,
         conversationId,

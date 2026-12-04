@@ -70,13 +70,61 @@ export class SidebarComponent {
       const delBtn = item.querySelector('.delete-conv-btn');
       delBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (this.callbacks.onDeleteConversation) {
-          this.callbacks.onDeleteConversation(conv.id);
-        }
+        this.promptDeleteConfirmation(conv.id, conv.title || 'Conversation');
       });
 
       this.listEl.appendChild(item);
     });
+  }
+
+  public promptDeleteConfirmation(convId: string, convTitle: string): void {
+    document.getElementById('deleteChatConfirmModal')?.remove();
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'deleteChatConfirmModal';
+    backdrop.className = 'delete-chat-modal-backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-labelledby', 'deleteChatModalTitle');
+    backdrop.innerHTML = `
+      <div class="delete-chat-modal">
+        <div class="delete-chat-modal-title" id="deleteChatModalTitle">Delete chat?</div>
+        <div class="delete-chat-modal-desc">Are you sure you want to delete <strong>${escapeHtml(convTitle)}</strong>?</div>
+        <div class="delete-chat-modal-actions">
+          <button type="button" id="deleteChatNoBtn" class="delete-chat-btn cancel">No</button>
+          <button type="button" id="deleteChatYesBtn" class="delete-chat-btn confirm">Yes</button>
+        </div>
+      </div>
+    `;
+
+    const cleanup = () => {
+      document.removeEventListener('keydown', onKeyDown);
+      backdrop.remove();
+    };
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        cleanup();
+      }
+    };
+
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) cleanup();
+    });
+
+    backdrop.querySelector('#deleteChatNoBtn')?.addEventListener('click', () => {
+      cleanup();
+    });
+
+    backdrop.querySelector('#deleteChatYesBtn')?.addEventListener('click', () => {
+      cleanup();
+      this.callbacks.onDeleteConversation?.(convId);
+    });
+
+    document.addEventListener('keydown', onKeyDown);
+    document.body.appendChild(backdrop);
+    (backdrop.querySelector('#deleteChatNoBtn') as HTMLButtonElement | null)?.focus();
   }
 
   public toggleCollapse(): void {
