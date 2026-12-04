@@ -35,7 +35,7 @@ import { ChangeLevel } from './services/ScreenChangeDetector';
 import { DocumentRAGService, ExtractedAttachment } from './services/DocumentRAGService';
 import { loadLearnerProfile } from './services/LearnerProfile';
 import { generateEducatorReportMarkdown } from './services/EducatorReport';
-import { logInteraction, recordPreference, recordPreferencePair } from './services/PreferenceDatasetService';
+import { logInteraction } from './services/PreferenceDatasetService';
 import { escapeHtml } from './utils/helpers';
 import {
   extractSpeakableSentences,
@@ -59,12 +59,6 @@ export class App {
   private voiceInput: VoiceInputService;
   private callManager: CallManager;
   private sessionMemory: SessionMemory = new SessionMemory(8);
-  private pendingRegenRejected: {
-    mode: 'blackboard' | 'screen-teach' | 'agent';
-    prompt: string;
-    rejected: string;
-    rejectedSteps?: BlackboardStep[];
-  } | null = null;
   private messagesContainer: HTMLElement;
 
   constructor() {
@@ -511,9 +505,6 @@ export class App {
             msg.role === 'assistant'
               ? `<div class="message-header-actions">
                   <button type="button" class="message-action-btn message-copy-btn" title="Copy response">Copy</button>
-                  <button type="button" class="message-action-btn message-regen-btn" title="Try a different approach (captures DPO pair)">↻</button>
-                  <button type="button" class="message-action-btn message-rate-btn" data-rating="up" title="Helpful response">👍</button>
-                  <button type="button" class="message-action-btn message-rate-btn" data-rating="down" title="Needs improvement">👎</button>
                 </div>`
               : ''
           }
@@ -536,89 +527,6 @@ export class App {
       setTimeout(() => {
         copyMsgBtn.textContent = 'Copy';
       }, 1800);
-    });
-
-    const regenBtn = div.querySelector('.message-regen-btn') as HTMLButtonElement | null;
-    regenBtn?.addEventListener('click', () => {
-      const conv = this.getActiveConversation();
-      const msgs = conv?.messages || [];
-      const idx = msgs.findIndex((m) => m.timestamp === msg.timestamp && m.role === 'assistant');
-      const priorUserMsg =
-        idx > 0
-          ? msgs
-              .slice(0, idx)
-              .reverse()
-              .find((m) => m.role === 'user')?.content || ''
-          : msgs
-              .slice()
-              .reverse()
-              .find((m) => m.role === 'user')?.content || '';
-      if (!priorUserMsg) return;
-
-      const rejectedText = div.querySelector('.message-text')?.textContent?.trim() || msg.content;
-      const mode = this.screenTeachView.isActive()
-        ? 'screen-teach'
-        : this.blackboardView.isOpen()
-          ? 'blackboard'
-          : 'agent';
-      this.pendingRegenRejected = {
-        mode,
-        prompt: priorUserMsg,
-        rejected: rejectedText,
-        rejectedSteps: msg.blackboard_steps,
-      };
-      void this.handleSendMessage(
-        `${priorUserMsg}\n\n[Note: Explain this using a clearer, different visual or step-by-step approach.]`
-      );
-    });
-
-    div.querySelectorAll<HTMLButtonElement>('.message-rate-btn').forEach((rateBtn) => {
-      rateBtn.addEventListener('click', () => {
-        const rating = rateBtn.dataset.rating === 'down' ? 'down' : 'up';
-        div.querySelectorAll('.message-rate-btn').forEach((b) => b.classList.remove('active'));
-        rateBtn.classList.add('active');
-
-        const conv = this.getActiveConversation();
-        const msgs = conv?.messages || [];
-        const idx = msgs.findIndex((m) => m.timestamp === msg.timestamp && m.role === 'assistant');
-        const priorUserMsg =
-          idx > 0
-            ? msgs
-                .slice(0, idx)
-                .reverse()
-                .find((m) => m.role === 'user')?.content || ''
-            : msgs
-                .slice()
-                .reverse()
-                .find((m) => m.role === 'user')?.content || '';
-
-        const mode = this.screenTeachView.isActive()
-          ? 'screen-teach'
-          : this.blackboardView.isOpen()
-            ? 'blackboard'
-            : 'agent';
-
-        const responseText = div.querySelector('.message-text')?.textContent?.trim() || msg.content;
-        recordPreference({
-          rating,
-          mode,
-          prompt: priorUserMsg,
-          response: responseText,
-          blackboardSteps: msg.blackboard_steps,
-        });
-
-        if (rating === 'up' && this.pendingRegenRejected) {
-          recordPreferencePair({
-            mode: this.pendingRegenRejected.mode,
-            prompt: this.pendingRegenRejected.prompt,
-            chosen: responseText,
-            rejected: this.pendingRegenRejected.rejected,
-            chosenSteps: msg.blackboard_steps,
-            rejectedSteps: this.pendingRegenRejected.rejectedSteps,
-          });
-          this.pendingRegenRejected = null;
-        }
-      });
     });
 
     div.querySelectorAll('.copy-code-btn').forEach((btn) => {

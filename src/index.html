@@ -112,10 +112,7 @@
             <span class="pulse-indicator" id="screenTeachStatusDot"></span>
             <span id="screenTeachStatusText">Observing Screen</span>
             <div class="screen-banner-actions">
-              <button id="screenTeachAutoBtn" class="pill-btn" title="Manual: wait for your prompt | Auto: teach immediately when screen changes">🤫 Manual</button>
               <button id="screenTeachExplainBtn" class="pill-btn accent" title="Explain Current Screen">✦ Explain</button>
-              <button id="screenTeachCallBtn" class="pill-btn call" title="Start/End Hands-Free Voice Call">📞 Call</button>
-              <button id="screenTeachCallDoneBtn" class="pill-btn hidden" title="Finish speaking turn">Done</button>
               <button id="screenTeachChangeBtn" class="pill-btn" title="Change Screen / Window">Change</button>
               <button id="screenTeachBannerCollapseBtn" class="pill-btn hidden" title="Collapse Explanation">✕</button>
             </div>
@@ -193,13 +190,6 @@
               <button type="button" id="homeStyleDirect" class="learner-style-btn" data-style="direct" title="Explains concepts directly with worked examples">Direct Teacher</button>
             </div>
           </div>
-
-          <div class="quick-lesson-chips" id="quickLessonChips">
-            <button type="button" class="quick-lesson-chip" data-prompt="Explain how adding fractions with different denominators works">🍕 Adding fractions visually</button>
-            <button type="button" class="quick-lesson-chip" data-prompt="Explain what makes a strong persuasive paragraph with a claim and evidence">✍️ Persuasive paragraph structure</button>
-            <button type="button" class="quick-lesson-chip" data-prompt="Explain what a tangent line to a circle is">📐 Tangent line intuition</button>
-            <button type="button" class="quick-lesson-chip" data-prompt="Explain how a for-loop traces step by step">🐍 How loops trace</button>
-          </div>
         </div>
       </div>
     </main>
@@ -217,14 +207,6 @@
         <span>Unfold Agent</span>
       </div>
       <div class="agent-panel-actions">
-        <button class="agent-panel-btn" id="agentPanelReportBtn" title="Generate Educator Progress Report">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="16" y1="13" x2="8" y2="13" />
-            <line x1="16" y1="17" x2="8" y2="17" />
-          </svg>
-        </button>
         <button class="agent-panel-btn" id="agentPanelClearBtn" title="Clear Chat Messages">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
             <polyline points="3 6 5 6 21 6" />
@@ -303,9 +285,6 @@
         <div class="title" id="vizTitle">Visualization</div>
       </div>
       <div class="viz-actions">
-        <button class="viz-btn" id="vizQuizBtn" title="Check your understanding of this lesson">
-          <span>✓ Check Understanding</span>
-        </button>
         <button class="viz-btn agent-toggle-btn" id="vizAgentToggleBtn" title="Toggle AI Agent Panel (Ctrl+Shift+A)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
