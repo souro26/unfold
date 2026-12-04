@@ -4,6 +4,7 @@ import {
   loadConversations,
   createNewConversation,
   addMessageToConversation,
+  getConversationHistory,
   setActiveConversationId,
   deleteConversation,
 } from './services/storage';
@@ -638,22 +639,34 @@ export class App {
     if (area) area.scrollTop = area.scrollHeight;
   }
 
-  private buildScreenTeachMessages(prompt: string, imageBase64?: string) {
-    if (!imageBase64) {
-      return [{ role: 'user' as const, content: prompt }];
+  private buildScreenTeachMessages(
+    prompt: string,
+    imageBase64?: string,
+    history?: Array<{ role: string; content: string }>
+  ) {
+    const msgs: Array<{ role: 'user' | 'assistant'; content: any }> = [];
+    if (history && history.length > 0) {
+      for (const h of history.slice(-6)) {
+        if ((h.role === 'user' || h.role === 'assistant') && h.content?.trim()) {
+          msgs.push({ role: h.role, content: h.content.slice(0, 1000) });
+        }
+      }
     }
-    return [
-      {
-        role: 'user' as const,
-        content: [
-          {
-            type: 'image' as const,
-            source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: imageBase64 },
-          },
-          { type: 'text' as const, text: prompt },
-        ],
-      },
-    ];
+    if (!imageBase64) {
+      msgs.push({ role: 'user', content: prompt });
+      return msgs;
+    }
+    msgs.push({
+      role: 'user',
+      content: [
+        {
+          type: 'image' as const,
+          source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: imageBase64 },
+        },
+        { type: 'text' as const, text: prompt },
+      ],
+    });
+    return msgs;
   }
 
   private async runScreenTeachExplain(
@@ -839,7 +852,17 @@ export class App {
       const isScreenTeachDirectQa = this.screenTeachView.isActive() && !explicitBlackboardRequest;
 
       if (isScreenTeachDirectQa) {
+        if (!screenImageBase64) {
+          const needShareMsg = 'Share a screen or window first so I can see what you are looking at.';
+          assistantMsg.content = needShareMsg;
+          assistantMsg.streaming = false;
+          textEl.innerHTML = renderMarkdown(needShareMsg);
+          return;
+        }
         const profile = loadLearnerProfile();
+        const priorHistory = this.activeConversationId
+          ? getConversationHistory(this.activeConversationId).slice(0, -1)
+          : [];
         const contextPrompt = buildScreenTeachInstruction({
           changeLevel: 'minor',
           userQuestion: agentInputPrompt,
@@ -850,7 +873,13 @@ export class App {
           const reply = await StreamClient.getInstance().streamChat(
             {
               system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
-              messages: this.buildScreenTeachMessages(contextPrompt, screenImageBase64),
+              messages: this.buildScreenTeachMessages(
+                screenImageDimensions
+                  ? `${contextPrompt}\n[Screenshot size: ${screenImageDimensions.width}x${screenImageDimensions.height}]`
+                  : contextPrompt,
+                screenImageBase64,
+                priorHistory
+              ),
               max_tokens: 1024,
             },
             {

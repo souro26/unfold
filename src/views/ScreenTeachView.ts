@@ -416,6 +416,17 @@ export class ScreenTeachView {
       if (this.video) {
         this.video.srcObject = stream;
         this.video.classList.add('has-stream');
+        await new Promise<void>((resolve) => {
+          if (!this.video || this.video.videoWidth > 0) {
+            resolve();
+            return;
+          }
+          const timer = setTimeout(resolve, 1500);
+          this.video.onloadedmetadata = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
         await this.video.play().catch((e) => console.warn('Screen video playback error:', e));
       }
 
@@ -428,6 +439,13 @@ export class ScreenTeachView {
           this.handleStreamEnded();
         };
       }
+
+      // Immediately explain the shared screen once the first frame is ready
+      void this.captureCurrentFrameWithMetadata().then((initialFrame) => {
+        if (initialFrame && this.active) {
+          this.callbacks.onManualExplain?.(initialFrame);
+        }
+      });
 
       return true;
     } catch (err: any) {
@@ -445,12 +463,16 @@ export class ScreenTeachView {
   }
 
   public async captureCurrentFrameWithMetadata(): Promise<CapturedFrameData | undefined> {
-    // 1. If we have an active video stream in the web viewport, downscale to max 1280px (Clicky pattern)
+    if (this.video && this.mediaStream?.active && this.video.videoWidth === 0) {
+      await new Promise((r) => setTimeout(r, 150));
+    }
+
+    // 1. If we have an active video stream in the web viewport, downscale to max 1440px for crisp text/code
     if (this.video && this.video.videoWidth > 0 && this.video.videoHeight > 0) {
       try {
         const srcW = this.video.videoWidth;
         const srcH = this.video.videoHeight;
-        const maxDim = 1280;
+        const maxDim = 1440;
         let targetW = srcW;
         let targetH = srcH;
         if (srcW > maxDim || srcH > maxDim) {
