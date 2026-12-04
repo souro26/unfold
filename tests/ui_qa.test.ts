@@ -205,6 +205,7 @@ describe('End-to-End UI & QA Test Suite', () => {
 
       const delSpy = vi.spyOn(app, 'handleDeleteConversation');
       app.selectConversation(conv1.id);
+      const selectSpy = vi.spyOn(app, 'selectConversation');
 
       const items = document.querySelectorAll('.conversation-item');
       const itemToDelete = Array.from(items).find(
@@ -213,7 +214,8 @@ describe('End-to-End UI & QA Test Suite', () => {
       const delBtn = itemToDelete?.querySelector('.delete-conv-btn') as HTMLButtonElement;
       delBtn?.click();
 
-      // Modal appears, deletion has not fired yet
+      // Modal appears, chat is NOT selected and deletion has not fired yet
+      expect(selectSpy).not.toHaveBeenCalled();
       const modal = document.getElementById('deleteChatConfirmModal');
       expect(modal).not.toBeNull();
       expect(modal?.textContent).toContain('Delete chat?');

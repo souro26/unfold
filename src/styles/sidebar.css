@@ -235,8 +235,8 @@
 .conversation-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 8px 6px 8px 12px;
   border-radius: 8px;
   background: transparent;
   border: none;
@@ -273,9 +273,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -284,8 +287,23 @@
   transition: all 0.15s;
 }
 
-.conversation-item:hover .delete-conv-btn {
-  opacity: 0.8;
+.delete-conv-btn svg {
+  pointer-events: none;
+}
+
+.conversation-item.active .delete-conv-btn {
+  opacity: 0.45;
+}
+
+.conversation-item:hover .delete-conv-btn,
+.delete-conv-btn:focus-visible {
+  opacity: 0.85;
+}
+
+@media (hover: none) {
+  .delete-conv-btn {
+    opacity: 0.7;
+  }
 }
 
 .delete-conv-btn:hover {

@@ -53,8 +53,8 @@ export class SidebarComponent {
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
         </svg>
         <span class="title-text">${escapeHtml(conv.title || 'Conversation')}</span>
-        <button class="delete-conv-btn" aria-label="Delete conversation" title="Delete conversation">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13">
+        <button type="button" class="delete-conv-btn" aria-label="Delete conversation" title="Delete conversation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
             <polyline points="3 6 5 6 21 6"></polyline>
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
           </svg>
@@ -68,7 +68,14 @@ export class SidebarComponent {
       });
 
       const delBtn = item.querySelector('.delete-conv-btn');
+      delBtn?.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      delBtn?.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+      });
       delBtn?.addEventListener('click', (e) => {
+        e.preventDefault();
         e.stopPropagation();
         this.promptDeleteConfirmation(conv.id, conv.title || 'Conversation');
       });
