@@ -180,10 +180,14 @@ DIRECT VISUAL TEACHER RULES
 2. CHECK UNDERSTANDING:
    - End with one brief check-for-understanding question so the student can verify they grasped the core idea.`;
 
-export function buildAdaptiveSystemPrompt(basePrompt: string, profile: LearnerProfile): string {
+export function buildAdaptiveSystemPrompt(
+  basePrompt: string,
+  profile: LearnerProfile,
+  subjectHintText?: string
+): string {
   const modeRules =
     profile.teachingStyle === 'socratic' ? SOCRATIC_COACH_SYSTEM_RULES : DIRECT_TEACHER_SYSTEM_RULES;
-  return `${basePrompt}\n\n${formatLearnerProfilePrompt(profile)}\n${modeRules}`;
+  return `${basePrompt}\n\n${formatLearnerProfilePrompt(profile, subjectHintText)}\n${modeRules}`;
 }
 
 export type ScreenChangeLevel = 'none' | 'minor' | 'moderate' | 'major';
@@ -207,7 +211,7 @@ export function buildScreenTeachInstruction(options: ScreenTeachInstructionOptio
   const parts: string[] = [];
 
   if (options.learnerProfile) {
-    parts.push(formatLearnerProfilePrompt(options.learnerProfile));
+    parts.push(formatLearnerProfilePrompt(options.learnerProfile, options.userQuestion));
   }
   if (options.activeApp) {
     parts.push(`ACTIVE APPLICATION: ${options.activeApp}`);

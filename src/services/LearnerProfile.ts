@@ -5,6 +5,8 @@
  * so Unfold adapts vocabulary, scaffolding, and step-by-step feedback to each learner.
  */
 
+import { formatGradeHardSystemPrompt } from './GradeCurriculum';
+
 export type GradeLevel = 'grades-3-5' | 'grades-6-8' | 'grades-9-12' | 'college-adult';
 export type TeachingStyle = 'socratic' | 'direct';
 
@@ -57,22 +59,16 @@ export function saveLearnerProfile(profile: LearnerProfile): void {
   } catch {}
 }
 
-export function formatLearnerProfilePrompt(profile: LearnerProfile): string {
-  const gradeGuidance: Record<GradeLevel, string> = {
-    'grades-3-5':
-      'LEARNER LEVEL: Grades 3–5 (ages 8–11). Use clear, encouraging, concrete everyday language, short sentences, and relatable physical examples. Avoid heavy jargon.',
-    'grades-6-8':
-      'LEARNER LEVEL: Grades 6–8 (ages 11–14). Use accessible, engaging explanations, connect ideas to real-world intuition, and define any technical term simply.',
-    'grades-9-12':
-      'LEARNER LEVEL: Grades 9–12 (high school). Use precise concepts with intuitive bridges to formal notation, proofs, or structured arguments.',
-    'college-adult':
-      'LEARNER LEVEL: College / Adult learner. Be rigorous, concise, and connect first-principles intuition to formal definitions.',
-  };
+export function formatLearnerProfilePrompt(
+  profile: LearnerProfile,
+  subjectHintText?: string
+): string {
+  const hardGradePrompt = formatGradeHardSystemPrompt(profile, subjectHintText);
 
   const styleGuidance =
     profile.teachingStyle === 'socratic'
       ? 'TEACHING STYLE (SOCRATIC COACH): Never just hand over the final answer or rewrite the student\'s work for them. Acknowledge what is right first, pinpoint the key next step or misconception, and end with ONE focused guiding question or small hint that helps the student reason it out.'
       : 'TEACHING STYLE (DIRECT VISUAL TEACHER): Explain the concept clearly step-by-step from first principles, highlight key takeaways, and include a concise check-for-understanding question at the end.';
 
-  return `${gradeGuidance[profile.gradeLevel]}\n${styleGuidance}`;
+  return `${hardGradePrompt}\n\n${styleGuidance}`;
 }

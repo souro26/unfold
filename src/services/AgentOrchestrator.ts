@@ -6,6 +6,7 @@ import { buildConversationHistoryPayload } from '../utils/chatContext';
 import { PromptPipeline } from './PromptPipeline';
 import { LearnerContextStore } from './LearnerContextStore';
 import { formatLearnerProfilePrompt, loadLearnerProfile } from './LearnerProfile';
+import { verifyResponseWithSubagent } from './GradeVerifierSubagent';
 
 export interface PedagogyMilestone {
   stageNumber: number;
@@ -203,10 +204,29 @@ export class AgentOrchestrator {
       // Persist full session log files to logs/ directory
       await logger.finalizeSession();
 
+      // Internal Grade-Level Verification Subagent audit before showing to user
+      const profile = loadLearnerProfile();
+      const jsonFenceMatch = rawResponse.match(/```(?:json)?[\s\S]*?```/i);
+      const proseOnly = rawResponse.replace(/```(?:json)?[\s\S]*?```/gi, '').trim();
+      let verifiedMarkdown = rawResponse;
+      if (proseOnly) {
+        const verified = await verifyResponseWithSubagent({
+          prompt: cleanPrompt,
+          draftResponse: proseOnly,
+          profile,
+          signal: streamOptions?.signal,
+        });
+        if (!verified.passed && verified.finalResponse) {
+          verifiedMarkdown = jsonFenceMatch
+            ? `${verified.finalResponse}\n\n${jsonFenceMatch[0]}`
+            : verified.finalResponse;
+        }
+      }
+
       return {
         plan: parsedPlan,
         trace,
-        markdownResponse: rawResponse,
+        markdownResponse: verifiedMarkdown,
       };
     } catch (err: any) {
       await logger.finalizeSession(err);

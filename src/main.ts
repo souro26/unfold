@@ -33,7 +33,9 @@ import {
 } from './services/prompts';
 import { ChangeLevel } from './services/ScreenChangeDetector';
 import { DocumentRAGService, ExtractedAttachment } from './services/DocumentRAGService';
-import { loadLearnerProfile } from './services/LearnerProfile';
+import { GradeLevel, GRADE_LEVEL_LABELS, loadLearnerProfile } from './services/LearnerProfile';
+import { detectBeyondGradeLevel, isAffirmativeContinueReply } from './services/GradeCurriculum';
+import { verifyResponseWithSubagent } from './services/GradeVerifierSubagent';
 import { generateEducatorReportMarkdown } from './services/EducatorReport';
 import { logInteraction } from './services/PreferenceDatasetService';
 import { escapeHtml } from './utils/helpers';
@@ -60,6 +62,16 @@ export class App {
   private voiceInput: VoiceInputService;
   private callManager: CallManager;
   private sessionMemoryByChat: Map<string, SessionMemory> = new Map();
+  private pendingBeyondGradeByChat: Map<
+    string,
+    {
+      originalPrompt: string;
+      detectedTopic: string;
+      requiredGrade: GradeLevel;
+      attachments?: ExtractedAttachment[];
+      speakResponse?: boolean;
+    }
+  > = new Map();
   private messagesContainer: HTMLElement;
 
   constructor() {
@@ -485,6 +497,7 @@ export class App {
   public handleDeleteConversation(id: string): void {
     deleteConversation(id);
     this.sessionMemoryByChat.delete(id);
+    this.pendingBeyondGradeByChat.delete(id);
     DocumentRAGService.getInstance().clearConversation(id);
     this.conversations = loadConversations();
     if (this.activeConversationId === id) {
@@ -643,12 +656,14 @@ export class App {
     });
 
     try {
-      let spokenOffset = 0;
       const outcome = await this.companion.runRequest(async (ctx) => {
         let fullText = '';
+        this.screenTeachView.setBannerText(
+          `Drafting explanation for ${GRADE_LEVEL_LABELS[profile.gradeLevel]}…`
+        );
         await StreamClient.getInstance().streamChat(
           {
-            system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
+            system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile, instruction),
             messages: this.buildScreenTeachMessages(
               `${instruction}\n[Screenshot size: ${frame.width}x${frame.height}]`,
               frame.base64,
@@ -662,21 +677,26 @@ export class App {
               if (!ctx.isCurrent()) return;
               ctx.markStreaming();
               fullText = acc;
-              this.screenTeachView.setBannerText(stripPointingTagsForSpeech(acc));
-              const { sentences, nextOffset } = extractSpeakableSentences(acc, spokenOffset);
-              spokenOffset = nextOffset;
-              for (const s of sentences) {
-                SpeechService.enqueueSentence(s);
-              }
             },
           }
         );
-        return fullText;
+        if (!fullText.trim()) return '';
+        this.screenTeachView.setBannerText(
+          `Checking grade level (${GRADE_LEVEL_LABELS[profile.gradeLevel]})…`
+        );
+        const verified = await verifyResponseWithSubagent({
+          prompt: instruction,
+          draftResponse: fullText,
+          profile,
+          signal: ctx.signal,
+        });
+        return verified.finalResponse;
       });
 
       if (outcome.status === 'completed' && outcome.result) {
         const parsed = parsePointingTags(outcome.result);
         this.screenTeachView.setBannerText(parsed.cleanText);
+        SpeechService.enqueueSentence(parsed.cleanText);
         if (parsed.point && this.screenTeachView.isActive()) {
           this.screenTeachView.pointAtImageCoordinate(parsed.point.x, parsed.point.y, parsed.point.label);
         }
@@ -714,7 +734,11 @@ export class App {
 
   public async handleSendMessage(
     text: string,
-    options?: { speakResponse?: boolean; attachments?: ExtractedAttachment[] }
+    options?: {
+      speakResponse?: boolean;
+      attachments?: ExtractedAttachment[];
+      bypassGradeGate?: boolean;
+    }
   ): Promise<void> {
     const trimmed = text ? text.trim() : '';
     const attachments = options?.attachments || [];
@@ -723,6 +747,92 @@ export class App {
 
     if (!this.activeConversationId) {
       this.startNewChat();
+    }
+
+    const activeConvId = this.activeConversationId!;
+    const currentProfile = loadLearnerProfile();
+    const pendingBeyond = this.pendingBeyondGradeByChat.get(activeConvId);
+
+    if (pendingBeyond && !options?.bypassGradeGate) {
+      if (isAffirmativeContinueReply(text)) {
+        this.pendingBeyondGradeByChat.delete(activeConvId);
+        const ackUserMsg: Message = { role: 'user', content: text, timestamp: Date.now() };
+        addMessageToConversation(activeConvId, ackUserMsg);
+        this.appendMessageDOM(ackUserMsg);
+        this.scrollToBottom();
+
+        const targetGradeLabel = GRADE_LEVEL_LABELS[currentProfile.gradeLevel];
+        await this.handleSendMessage(
+          `${pendingBeyond.originalPrompt}\n\n[User confirmed continuing beyond grade level. Teach this strictly at the ${targetGradeLabel} level using concrete, age-appropriate intuition.]`,
+          {
+            speakResponse: pendingBeyond.speakResponse ?? options?.speakResponse,
+            attachments: pendingBeyond.attachments ?? options?.attachments,
+            bypassGradeGate: true,
+          }
+        );
+        return;
+      }
+      this.pendingBeyondGradeByChat.delete(activeConvId);
+    }
+
+    if (!options?.bypassGradeGate) {
+      const beyondCheck = detectBeyondGradeLevel(text, currentProfile.gradeLevel);
+      if (beyondCheck.isBeyond && beyondCheck.requiredGrade) {
+        this.homeView.hide();
+        this.composer.show();
+        this.agentPanel.open();
+        this.messagesContainer.style.display = 'flex';
+
+        const userMsg: Message = {
+          role: 'user',
+          content: text,
+          timestamp: Date.now(),
+        };
+        addMessageToConversation(activeConvId, userMsg);
+        this.conversations = loadConversations();
+        this.sidebar.renderConversations(this.conversations, activeConvId);
+        this.appendMessageDOM(userMsg);
+
+        this.pendingBeyondGradeByChat.set(activeConvId, {
+          originalPrompt: text,
+          detectedTopic: beyondCheck.detectedTopic || 'this topic',
+          requiredGrade: beyondCheck.requiredGrade,
+          attachments: options?.attachments,
+          speakResponse: options?.speakResponse,
+        });
+
+        const warningText = `This looks like it's beyond the level of the selected grade (${GRADE_LEVEL_LABELS[currentProfile.gradeLevel]}). Do you want me to continue?`;
+        const warnMsg: Message = {
+          role: 'assistant',
+          content: warningText,
+          timestamp: Date.now(),
+        };
+        addMessageToConversation(activeConvId, warnMsg);
+        const warnEl = this.appendMessageDOM(warnMsg);
+        const actionsRow = document.createElement('div');
+        actionsRow.className = 'beyond-grade-actions';
+        actionsRow.style.cssText = 'display:flex;gap:8px;margin-top:8px;';
+        actionsRow.innerHTML = `
+          <button type="button" class="pill-btn accent beyond-grade-yes-btn">Yes, continue</button>
+          <button type="button" class="pill-btn beyond-grade-no-btn">No</button>
+        `;
+        warnEl.querySelector('.message-content')?.appendChild(actionsRow);
+
+        actionsRow.querySelector('.beyond-grade-yes-btn')?.addEventListener('click', () => {
+          actionsRow.remove();
+          void this.handleSendMessage('yes', { speakResponse: options?.speakResponse });
+        });
+        actionsRow.querySelector('.beyond-grade-no-btn')?.addEventListener('click', () => {
+          this.pendingBeyondGradeByChat.delete(activeConvId);
+          actionsRow.remove();
+        });
+
+        if (this.screenTeachView.isActive()) {
+          this.screenTeachView.setBannerText(warningText);
+        }
+        this.scrollToBottom();
+        return;
+      }
     }
 
     this.homeView.hide();
@@ -836,9 +946,10 @@ export class App {
           learnerProfile: profile,
         });
         const outcome = await this.companion.runRequest(async (ctx) => {
+          textEl.innerHTML = `<div class="message-streaming-status">Drafting for ${GRADE_LEVEL_LABELS[profile.gradeLevel]}…</div>`;
           const reply = await StreamClient.getInstance().streamChat(
             {
-              system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile),
+              system: buildAdaptiveSystemPrompt(UNFOLD_CALL_SYSTEM_PROMPT, profile, agentInputPrompt),
               messages: this.buildScreenTeachMessages(
                 screenImageDimensions
                   ? `${contextPrompt}\n[Screenshot size: ${screenImageDimensions.width}x${screenImageDimensions.height}]`
@@ -854,17 +965,6 @@ export class App {
                 if (!ctx.isCurrent()) return;
                 ctx.markStreaming();
                 assistantMsg.content = accumulated;
-                const clean = stripPointingTagsForSpeech(accumulated);
-                textEl.innerHTML = clean
-                  ? renderMarkdown(clean)
-                  : `<div class="message-streaming-status">Analyzing your screen…</div>`;
-                if (options?.speakResponse && clean) {
-                  const { sentences, nextOffset } = extractSpeakableSentences(clean, spokenOffset);
-                  spokenOffset = nextOffset;
-                  for (const sentence of sentences) {
-                    SpeechService.enqueueSentence(sentence);
-                  }
-                }
                 this.scrollToBottom();
               },
             }
@@ -872,7 +972,14 @@ export class App {
           if (!reply || !reply.trim()) {
             throw new Error('AI provider returned an empty response.');
           }
-          return reply;
+          textEl.innerHTML = `<div class="message-streaming-status">Verifying for ${GRADE_LEVEL_LABELS[profile.gradeLevel]}…</div>`;
+          const verified = await verifyResponseWithSubagent({
+            prompt: agentInputPrompt,
+            draftResponse: reply,
+            profile,
+            signal: ctx.signal,
+          });
+          return verified.finalResponse;
         });
 
         if (outcome.status === 'cancelled') {
@@ -891,6 +998,9 @@ export class App {
         assistantMsg.streaming = false;
         textEl.innerHTML = renderMarkdown(parsedTags.cleanText);
         bindCopyButtons();
+        if (options?.speakResponse && parsedTags.cleanText) {
+          SpeechService.enqueueSentence(parsedTags.cleanText);
+        }
 
         if (parsedTags.point && this.screenTeachView.isActive()) {
           this.screenTeachView.pointAtImageCoordinate(

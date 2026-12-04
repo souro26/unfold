@@ -1,0 +1,98 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  detectBeyondGradeLevel,
+  detectSubject,
+  formatGradeHardSystemPrompt,
+  isAffirmativeContinueReply,
+} from '../src/services/GradeCurriculum';
+import { verifyResponseWithSubagent } from '../src/services/GradeVerifierSubagent';
+import { StreamClient } from '../src/services/StreamClient';
+
+describe('Hard Grade & Subject System Prompts + Internal Verifier Subagent', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('generates distinct, strict hard system prompts per grade level and subject', () => {
+    const math35 = formatGradeHardSystemPrompt(
+      { gradeLevel: 'grades-3-5', teachingStyle: 'socratic' },
+      'Explain a circle'
+    );
+    const math912 = formatGradeHardSystemPrompt(
+      { gradeLevel: 'grades-9-12', teachingStyle: 'socratic' },
+      'Explain a circle'
+    );
+    const csCollege = formatGradeHardSystemPrompt(
+      { gradeLevel: 'college-adult', teachingStyle: 'direct' },
+      'Explain recursion and big-o'
+    );
+
+    expect(detectSubject('Explain a circle')).toBe('mathematics');
+    expect(detectSubject('Explain recursion and big-o')).toBe('computer-science');
+
+    expect(math35).toContain('GRADES 3–5');
+    expect(math35).toContain('STRICTLY FORBIDDEN');
+    expect(math35).toContain('NO algebra variables');
+    expect(math912).toContain('GRADES 9–12');
+    expect(math912).toContain('(x-h)^2+(y-k)^2=r^2');
+    expect(csCollege).toContain('COLLEGE / PRO');
+    expect(csCollege).toContain('asymptotic bounds');
+  });
+
+  it('detects higher-grade questions asked to a lower grade and recognizes affirmative follow-ups', () => {
+    const calcFor3rd = detectBeyondGradeLevel('Explain derivatives and calculus', 'grades-3-5');
+    expect(calcFor3rd.isBeyond).toBe(true);
+    expect(calcFor3rd.requiredGrade).toBe('grades-9-12');
+
+    const calcFor10th = detectBeyondGradeLevel('Explain derivatives and calculus', 'grades-9-12');
+    expect(calcFor10th.isBeyond).toBe(false);
+
+    const pizzaFor3rd = detectBeyondGradeLevel('Explain fractions with pizza slices', 'grades-3-5');
+    expect(pizzaFor3rd.isBeyond).toBe(false);
+
+    expect(isAffirmativeContinueReply('yes')).toBe(true);
+    expect(isAffirmativeContinueReply('Continue please!')).toBe(false);
+    expect(isAffirmativeContinueReply('teach me anyway')).toBe(true);
+  });
+
+  it('Internal Verification Subagent rewrites non-compliant drafts before showing to user', async () => {
+    const streamSpy = vi
+      .spyOn(StreamClient.getInstance(), 'streamChat')
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          pass: false,
+          violations: ['Used algebraic equation (x-h)^2+(y-k)^2=r^2 for Grades 3-5'],
+          revisedResponse:
+            'Picture a bicycle wheel! Every spoke goes from the center hub to the rubber rim at the exact same length.',
+        })
+      );
+
+    const result = await verifyResponseWithSubagent({
+      prompt: 'What is a circle?',
+      draftResponse: 'A circle is the locus of points satisfying (x-h)^2 + (y-k)^2 = r^2.',
+      profile: { gradeLevel: 'grades-3-5', teachingStyle: 'direct' },
+    });
+
+    expect(streamSpy).toHaveBeenCalledTimes(1);
+    expect(result.passed).toBe(false);
+    expect(result.verifiedBySubagent).toBe(true);
+    expect(result.finalResponse).toContain('bicycle wheel');
+    expect(result.finalResponse).not.toContain('(x-h)^2');
+  });
+
+  it('Internal Verification Subagent passes compliant drafts untouched', async () => {
+    vi.spyOn(StreamClient.getInstance(), 'streamChat').mockResolvedValueOnce(
+      JSON.stringify({ pass: true, violations: [] })
+    );
+
+    const draft = 'Think of a pizza! Every slice tip meets right at the center.';
+    const result = await verifyResponseWithSubagent({
+      prompt: 'What is a circle?',
+      draftResponse: draft,
+      profile: { gradeLevel: 'grades-3-5', teachingStyle: 'direct' },
+    });
+
+    expect(result.passed).toBe(true);
+    expect(result.finalResponse).toBe(draft);
+  });
+});
