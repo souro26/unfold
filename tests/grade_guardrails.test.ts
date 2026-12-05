@@ -5,6 +5,7 @@ import {
   detectSubject,
   findDeterministicGradeViolations,
   formatGradeHardSystemPrompt,
+  formatTeachingModeHardPrompt,
   isAffirmativeContinueReply,
 } from '../src/services/GradeCurriculum';
 import { verifyResponseWithSubagent } from '../src/services/GradeVerifierSubagent';
@@ -111,5 +112,36 @@ describe('Hard Grade & Subject System Prompts + Internal Verifier Subagent', () 
     expect(violations.some((v) => v.includes('Flesch-Kincaid'))).toBe(true);
     expect(violations.some((v) => v.includes('forbidden in Grades 3–5'))).toBe(true);
     expect(violations.some((v) => v.includes('guiding question'))).toBe(true);
+  });
+
+  it('generates hard mode+subject contracts and catches Guide Me / Explain Clearly mode violations', () => {
+    const guideMeMath = formatTeachingModeHardPrompt(
+      { gradeLevel: 'grades-6-8', teachingStyle: 'socratic' },
+      'Solve 2x + 3 = 7'
+    );
+    const explainClearlyCs = formatTeachingModeHardPrompt(
+      { gradeLevel: 'grades-6-8', teachingStyle: 'direct' },
+      'Explain a for loop in python'
+    );
+
+    expect(guideMeMath).toContain('GUIDE ME');
+    expect(guideMeMath).toContain('NEVER SPOIL THE FINAL ANSWER');
+    expect(guideMeMath).toContain('MATH GUIDE-ME');
+
+    expect(explainClearlyCs).toContain('EXPLAIN CLEARLY');
+    expect(explainClearlyCs).toContain('CS EXPLAIN-CLEARLY');
+
+    const spoilerViolations = findDeterministicGradeViolations(
+      'Great start! The final answer is 42. Try another one? Or maybe check step 2? What about step 3?',
+      { gradeLevel: 'grades-6-8', teachingStyle: 'socratic' }
+    );
+    expect(spoilerViolations.some((v) => v.includes('must not spoil'))).toBe(true);
+    expect(spoilerViolations.some((v) => v.includes('stacked questions'))).toBe(true);
+
+    const terseDirectViolations = findDeterministicGradeViolations('Look at step 1.', {
+      gradeLevel: 'grades-6-8',
+      teachingStyle: 'direct',
+    });
+    expect(terseDirectViolations.some((v) => v.includes('Explain Clearly mode'))).toBe(true);
   });
 });

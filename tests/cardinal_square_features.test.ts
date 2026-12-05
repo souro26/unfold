@@ -36,7 +36,7 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
       teachingStyle: 'direct',
     });
     expect(directPrompt).toContain('Grades 9–12');
-    expect(directPrompt).toContain('DIRECT VISUAL TEACHER');
+    expect(directPrompt).toContain('EXPLAIN CLEARLY (DIRECT TEACHER)');
   });
 
   it('builds step-by-step student work review instructions with learner profile', () => {
@@ -71,7 +71,7 @@ describe('Cardinal Square Adaptive Pedagogy & Educator Tools', () => {
     });
 
     expect(report).toContain('Student Session Progress Report');
-    expect(report).toContain('Grades 6–8 (Socratic Coach)');
+    expect(report).toContain('Grades 6–8 (Guide Me)');
     expect(report).toContain('Persuasive Writing');
     expect(report).toContain('How can I make my introduction stronger?');
   });

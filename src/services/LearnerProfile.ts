@@ -5,7 +5,7 @@
  * so Unfold adapts vocabulary, scaffolding, and step-by-step feedback to each learner.
  */
 
-import { formatGradeHardSystemPrompt } from './GradeCurriculum';
+import { formatGradeHardSystemPrompt, formatTeachingModeHardPrompt } from './GradeCurriculum';
 
 export type GradeLevel = 'grades-3-5' | 'grades-6-8' | 'grades-9-12' | 'college-adult';
 export type TeachingStyle = 'socratic' | 'direct';
@@ -30,8 +30,8 @@ export const GRADE_LEVEL_LABELS: Record<GradeLevel, string> = {
 };
 
 export const TEACHING_STYLE_LABELS: Record<TeachingStyle, string> = {
-  socratic: 'Socratic Coach',
-  direct: 'Direct Teacher',
+  socratic: 'Guide Me',
+  direct: 'Explain Clearly',
 };
 
 export function loadLearnerProfile(): LearnerProfile {
@@ -64,11 +64,7 @@ export function formatLearnerProfilePrompt(
   subjectHintText?: string
 ): string {
   const hardGradePrompt = formatGradeHardSystemPrompt(profile, subjectHintText);
+  const hardModePrompt = formatTeachingModeHardPrompt(profile, subjectHintText);
 
-  const styleGuidance =
-    profile.teachingStyle === 'socratic'
-      ? 'TEACHING STYLE (SOCRATIC COACH): Never just hand over the final answer or rewrite the student\'s work for them. Acknowledge what is right first, pinpoint the key next step or misconception, and end with ONE focused guiding question or small hint that helps the student reason it out.'
-      : 'TEACHING STYLE (DIRECT VISUAL TEACHER): Explain the concept clearly step-by-step from first principles, highlight key takeaways, and include a concise check-for-understanding question at the end.';
-
-  return `${hardGradePrompt}\n\n${styleGuidance}`;
+  return `${hardGradePrompt}\n\n${hardModePrompt}`;
 }

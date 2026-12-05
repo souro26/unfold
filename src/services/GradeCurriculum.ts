@@ -20,7 +20,7 @@ const GRADE_RANK: Record<GradeLevel, number> = {
 export function detectSubject(text: string): SubjectDomain {
   const lower = (text || '').toLowerCase();
   if (
-    /\b(circle|tangent|secant|triangle|angle|fraction|decimal|percent|algebra|equation|polynomial|quadratic|derivative|integral|calculus|limit|matrix|vector|theorem|geometry|trigonometry|sine|cosine|logarithm|probability|statistics|ratio|slope|graph)\b/.test(
+    /\b(circle|tangent|secant|triangle|angle|fraction|decimal|percent|algebra|equation|solve|polynomial|quadratic|derivative|integral|calculus|limit|matrix|vector|theorem|geometry|trigonometry|sine|cosine|logarithm|probability|statistics|ratio|slope|graph)\b/.test(
       lower
     )
   ) {
@@ -193,6 +193,64 @@ export const SUBJECT_GRADE_RULES: Record<SubjectDomain, Record<GradeLevel, strin
   },
 };
 
+export const TEACHING_MODE_HARD_CONTRACTS: Record<'socratic' | 'direct', string> = {
+  socratic: `=== HARD TEACHING-MODE CONTRACT: GUIDE ME (SOCRATIC COACH) ===
+YOU MUST STRICTLY ADHERE TO EVERY RULE BELOW. VIOLATIONS WILL BE REJECTED BY THE VERIFIER:
+1. NEVER SPOIL THE FINAL ANSWER: Do NOT compute the final numeric result, write the finished code/solution, or rewrite the student's paragraph for them.
+2. VALIDATE FIRST: Briefly acknowledge what the student noticed, tried, or got right before nudging forward.
+3. ONE SMALL STEP AT A TIME: Give at most ONE small hint or conceptual bridge—do not dump a full multi-step lecture.
+4. EXACTLY ONE GUIDING QUESTION: End with ONE clear, focused guiding question (?) that prompts the student to take the very next step. Do NOT stack multiple questions.`,
+
+  direct: `=== HARD TEACHING-MODE CONTRACT: EXPLAIN CLEARLY (DIRECT TEACHER) ===
+YOU MUST STRICTLY ADHERE TO EVERY RULE BELOW. VIOLATIONS WILL BE REJECTED BY THE VERIFIER:
+1. COMPLETE, CLEAR EXPLANATION: Do NOT withhold the explanation or play guessing games. Teach the concept directly from first principles in clear, ordered steps.
+2. CONCRETE WORKED EXAMPLE: Always ground the explanation with at least one concrete example, analogy, or step-by-step walkthrough appropriate to the student's grade level.
+3. KEY TAKEAWAY + CHECK: Summarize the core takeaway clearly and end with ONE brief check-for-understanding question.`,
+};
+
+export const SUBJECT_MODE_RULES: Record<SubjectDomain, Record<'socratic' | 'direct', string>> = {
+  mathematics: {
+    socratic: 'MATH GUIDE-ME: Never evaluate the final number or solve for the unknown. Point to the next operation or property and ask the student what it gives.',
+    direct: 'MATH EXPLAIN-CLEARLY: Walk through each step explicitly with grade-appropriate numbers/notation and highlight why each step works.',
+  },
+  physics: {
+    socratic: 'PHYSICS GUIDE-ME: Ask which force, energy change, or direction acts next rather than stating the final outcome.',
+    direct: 'PHYSICS EXPLAIN-CLEARLY: State the physical cause, trace the mechanism step-by-step, and give a concrete everyday example.',
+  },
+  chemistry: {
+    socratic: 'CHEMISTRY GUIDE-ME: Ask what happens to the particles, bonds, or balance next without giving the balanced result.',
+    direct: 'CHEMISTRY EXPLAIN-CLEARLY: Explain what changes at the particle/substance level with a clear, concrete example.',
+  },
+  biology: {
+    socratic: 'BIOLOGY GUIDE-ME: Ask how the structure or process connects to its function instead of listing the full answer.',
+    direct: 'BIOLOGY EXPLAIN-CLEARLY: Explain the living system step-by-step from structure to function with a relatable example.',
+  },
+  'computer-science': {
+    socratic: 'CS GUIDE-ME: Never write the fixed/complete code. Point to the key line or condition and ask the student what value or behavior it produces.',
+    direct: 'CS EXPLAIN-CLEARLY: Explain the logic step-by-step and trace a concrete input from start to finish.',
+  },
+  'history-social': {
+    socratic: 'HISTORY/SOCIAL GUIDE-ME: Ask what motive, cause, or consequence connects the events rather than summarizing the conclusion.',
+    direct: 'HISTORY/SOCIAL EXPLAIN-CLEARLY: Lay out cause, key perspective, and consequence clearly with a concrete example.',
+  },
+  'language-writing': {
+    socratic: 'WRITING GUIDE-ME: Never rewrite the student’s sentence/paragraph for them. Ask one targeted question to help them strengthen their claim, evidence, or word choice.',
+    direct: 'WRITING EXPLAIN-CLEARLY: Explain the writing principle clearly and show a concrete before/after example.',
+  },
+  general: {
+    socratic: 'GENERAL GUIDE-ME: Give one small hint and end with ONE focused guiding question so the student discovers the next step.',
+    direct: 'GENERAL EXPLAIN-CLEARLY: Give a complete, structured step-by-step explanation with a concrete example and a brief takeaway.',
+  },
+};
+
+export function formatTeachingModeHardPrompt(
+  profile: LearnerProfile,
+  subjectHintText?: string
+): string {
+  const subject = subjectHintText ? detectSubject(subjectHintText) : 'general';
+  return `${TEACHING_MODE_HARD_CONTRACTS[profile.teachingStyle]}\n\nSUBJECT MODE RULE (${subject.toUpperCase()}):\n${SUBJECT_MODE_RULES[subject][profile.teachingStyle]}`;
+}
+
 export function formatGradeHardSystemPrompt(
   profile: LearnerProfile,
   subjectHintText?: string
@@ -360,8 +418,20 @@ export function findDeterministicGradeViolations(
     }
   }
 
-  if (profile.teachingStyle === 'socratic' && wordCount >= 25 && !plain.includes('?')) {
-    violations.push('Socratic mode requires ending with a focused guiding question for the student');
+  if (profile.teachingStyle === 'socratic') {
+    const questionCount = (plain.match(/\?/g) || []).length;
+    if (wordCount >= 20 && questionCount === 0) {
+      violations.push('Guide Me mode requires ending with ONE focused guiding question for the student');
+    } else if (questionCount > 2) {
+      violations.push(`Guide Me mode should ask ONE focused guiding question, not ${questionCount} stacked questions`);
+    }
+    if (/\b(the final answer is|therefore,?\s*the answer is|here is the complete solution|here is the finished code)\b/i.test(plain)) {
+      violations.push('Guide Me mode must not spoil the final answer directly');
+    }
+  } else if (profile.teachingStyle === 'direct') {
+    if (wordCount < 18) {
+      violations.push('Explain Clearly mode must provide a clear step-by-step explanation, not a brief hint');
+    }
   }
 
   return violations;

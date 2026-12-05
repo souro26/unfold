@@ -1,7 +1,8 @@
-import { GRADE_LEVEL_LABELS, LearnerProfile } from './LearnerProfile';
+import { GRADE_LEVEL_LABELS, LearnerProfile, TEACHING_STYLE_LABELS } from './LearnerProfile';
 import {
   findDeterministicGradeViolations,
   formatGradeHardSystemPrompt,
+  formatTeachingModeHardPrompt,
 } from './GradeCurriculum';
 import { StreamClient } from './StreamClient';
 
@@ -33,7 +34,9 @@ export async function verifyResponseWithSubagent(params: {
   }
 
   const gradeLabel = GRADE_LEVEL_LABELS[profile.gradeLevel];
+  const modeLabel = TEACHING_STYLE_LABELS[profile.teachingStyle];
   const hardContract = formatGradeHardSystemPrompt(profile, prompt);
+  const hardModeContract = formatTeachingModeHardPrompt(profile, prompt);
   const allViolations: string[] = [];
   let anyRewrite = false;
   let verifiedBySubagent = false;
@@ -42,23 +45,25 @@ export async function verifyResponseWithSubagent(params: {
     const preFilterViolations = findDeterministicGradeViolations(currentDraft, profile);
 
     const verifierSystemPrompt = `You are Unfold's INTERNAL PEDAGOGICAL & GRADE-LEVEL VERIFICATION SUBAGENT.
-Your job is to audit a drafted tutor response BEFORE it is shown to the student, and ensure 100% compliance with the target grade level (${gradeLabel}) and teaching style (${profile.teachingStyle}).
+Your job is to audit a drafted tutor response BEFORE it is shown to the student, and ensure 100% compliance with BOTH the target grade level (${gradeLabel}) AND the selected teaching mode (${modeLabel}).
 
 ${hardContract}
 
+${hardModeContract}
+
 EVALUATION RUBRIC (4 DIMENSIONS):
 1. GRADE & READABILITY FIT: Does vocabulary, sentence length, and math/science notation strictly obey the ${gradeLabel} contract above?
-2. FACTUAL ACCURACY: Is the underlying explanation mathematically and conceptually accurate?
-3. TEACHING STYLE (${profile.teachingStyle.toUpperCase()}): ${
+2. TEACHING MODE FIT (${modeLabel.toUpperCase()}): ${
       profile.teachingStyle === 'socratic'
-        ? 'Does it guide the student without dumping the full final answer, and end with ONE focused guiding question?'
-        : 'Does it explain step-by-step from first principles with a concise check-for-understanding question?'
+        ? 'Does it avoid spoiling the final answer, give at most one small hint, and end with ONE focused guiding question?'
+        : 'Does it explain step-by-step from first principles with a concrete example and a concise check-for-understanding question?'
     }
+3. FACTUAL ACCURACY: Is the underlying explanation mathematically and conceptually accurate?
 4. PRESERVATION: Keep any [POINT:...] or [FOCUS:...] coordinate tags verbatim if present.
 
 OUTPUT FORMAT (ONLY VALID JSON):
 - If compliant: {"pass": true, "violations": []}
-- If non-compliant: {"pass": false, "violations": ["short reason"], "revisedResponse": "complete rewritten response strictly following the ${gradeLabel} contract"}`;
+- If non-compliant: {"pass": false, "violations": ["short reason"], "revisedResponse": "complete rewritten response strictly following both the ${gradeLabel} and ${modeLabel} contracts"}`;
 
     const preCheckNote =
       preFilterViolations.length > 0

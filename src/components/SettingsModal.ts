@@ -69,10 +69,10 @@ export class SettingsModalComponent {
             </select>
           </div>
           <div class="form-group">
-            <label for="settingsStyleSelect">Coaching Style</label>
+            <label for="settingsStyleSelect">Learning Mode</label>
             <select id="settingsStyleSelect" class="setting-select">
-              <option value="socratic" ${profile.teachingStyle === 'socratic' ? 'selected' : ''}>Socratic Coach (Guides with questions, never spoils answers)</option>
-              <option value="direct" ${profile.teachingStyle === 'direct' ? 'selected' : ''}>Direct Visual Teacher (Step-by-step worked explanations)</option>
+              <option value="socratic" ${profile.teachingStyle === 'socratic' ? 'selected' : ''}>Guide Me (Hints & questions so you solve it)</option>
+              <option value="direct" ${profile.teachingStyle === 'direct' ? 'selected' : ''}>Explain Clearly (Step-by-step worked explanations)</option>
             </select>
           </div>
           <div class="form-group">
