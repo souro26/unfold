@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
+  computeFleschKincaidGrade,
   detectBeyondGradeLevel,
   detectSubject,
+  findDeterministicGradeViolations,
   formatGradeHardSystemPrompt,
   isAffirmativeContinueReply,
 } from '../src/services/GradeCurriculum';
@@ -94,5 +96,20 @@ describe('Hard Grade & Subject System Prompts + Internal Verifier Subagent', () 
 
     expect(result.passed).toBe(true);
     expect(result.finalResponse).toBe(draft);
+  });
+
+  it('deterministic pre-filter catches high Flesch-Kincaid grade, forbidden notation, and missing Socratic question', () => {
+    const denseText =
+      'The instantaneous rate of change of a differentiable function f(x) with respect to the independent variable is computed via the derivative dy/dx using formal limit definitions and asymptotic approximations.';
+    const fk = computeFleschKincaidGrade(denseText);
+    expect(fk.grade).toBeGreaterThan(10);
+
+    const violations = findDeterministicGradeViolations(denseText, {
+      gradeLevel: 'grades-3-5',
+      teachingStyle: 'socratic',
+    });
+    expect(violations.some((v) => v.includes('Flesch-Kincaid'))).toBe(true);
+    expect(violations.some((v) => v.includes('forbidden in Grades 3–5'))).toBe(true);
+    expect(violations.some((v) => v.includes('guiding question'))).toBe(true);
   });
 });

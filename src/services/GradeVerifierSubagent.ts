@@ -1,5 +1,8 @@
 import { GRADE_LEVEL_LABELS, LearnerProfile } from './LearnerProfile';
-import { formatGradeHardSystemPrompt } from './GradeCurriculum';
+import {
+  findDeterministicGradeViolations,
+  formatGradeHardSystemPrompt,
+} from './GradeCurriculum';
 import { StreamClient } from './StreamClient';
 
 export interface GradeVerificationResult {
@@ -9,9 +12,13 @@ export interface GradeVerificationResult {
   verifiedBySubagent: boolean;
 }
 
+const MAX_VERIFIER_PASSES = 2;
+
 /**
- * Internal Subagent that audits a drafted AI response against the active grade
- * and subject hard system prompt BEFORE showing the final response to the user.
+ * Internal Pedagogical & Grade-Level Verification Subagent.
+ * Combines deterministic readability/notation pre-filters (Flesch-Kincaid,
+ * forbidden symbols, Socratic check) with a bounded LLM Critic-Refiner loop
+ * BEFORE showing the final response to the user.
  */
 export async function verifyResponseWithSubagent(params: {
   prompt: string;
@@ -20,77 +27,108 @@ export async function verifyResponseWithSubagent(params: {
   signal?: AbortSignal;
 }): Promise<GradeVerificationResult> {
   const { prompt, draftResponse, profile, signal } = params;
-  const trimmedDraft = (draftResponse || '').trim();
-  if (!trimmedDraft) {
+  let currentDraft = (draftResponse || '').trim();
+  if (!currentDraft) {
     return { passed: true, violations: [], finalResponse: draftResponse, verifiedBySubagent: false };
   }
 
   const gradeLabel = GRADE_LEVEL_LABELS[profile.gradeLevel];
   const hardContract = formatGradeHardSystemPrompt(profile, prompt);
+  const allViolations: string[] = [];
+  let anyRewrite = false;
+  let verifiedBySubagent = false;
 
-  const verifierSystemPrompt = `You are Unfold's INTERNAL GRADE-LEVEL VERIFICATION SUBAGENT.
-Your ONLY job is to audit a drafted tutor response BEFORE it is shown to the student, and ensure 100% compliance with the target grade level (${gradeLabel}).
+  for (let pass = 1; pass <= MAX_VERIFIER_PASSES; pass++) {
+    const preFilterViolations = findDeterministicGradeViolations(currentDraft, profile);
+
+    const verifierSystemPrompt = `You are Unfold's INTERNAL PEDAGOGICAL & GRADE-LEVEL VERIFICATION SUBAGENT.
+Your job is to audit a drafted tutor response BEFORE it is shown to the student, and ensure 100% compliance with the target grade level (${gradeLabel}) and teaching style (${profile.teachingStyle}).
 
 ${hardContract}
 
-AUDIT INSTRUCTIONS:
-1. Read the student's prompt and the drafted response.
-2. Check if the drafted response violates ANY rule above (for example: using algebra/trig/calculus/heavy jargon for Grades 3–5, skipping concrete everyday analogies, using calculus/trig for Grades 6–8, or being patronizing/imprecise for College/Pro).
-3. Also preserve any [POINT:...] or [FOCUS:...] coordinate tags verbatim if present in the draft.
-4. Output ONLY valid JSON in one of these two shapes:
-   - If compliant: {"pass": true, "violations": []}
-   - If non-compliant: {"pass": false, "violations": ["short reason"], "revisedResponse": "complete rewritten response strictly following the ${gradeLabel} contract"}`;
+EVALUATION RUBRIC (4 DIMENSIONS):
+1. GRADE & READABILITY FIT: Does vocabulary, sentence length, and math/science notation strictly obey the ${gradeLabel} contract above?
+2. FACTUAL ACCURACY: Is the underlying explanation mathematically and conceptually accurate?
+3. TEACHING STYLE (${profile.teachingStyle.toUpperCase()}): ${
+      profile.teachingStyle === 'socratic'
+        ? 'Does it guide the student without dumping the full final answer, and end with ONE focused guiding question?'
+        : 'Does it explain step-by-step from first principles with a concise check-for-understanding question?'
+    }
+4. PRESERVATION: Keep any [POINT:...] or [FOCUS:...] coordinate tags verbatim if present.
 
-  const userAuditPayload = `STUDENT PROMPT:\n${prompt.slice(0, 1200)}\n\nDRAFTED RESPONSE TO AUDIT:\n${trimmedDraft.slice(0, 3500)}`;
+OUTPUT FORMAT (ONLY VALID JSON):
+- If compliant: {"pass": true, "violations": []}
+- If non-compliant: {"pass": false, "violations": ["short reason"], "revisedResponse": "complete rewritten response strictly following the ${gradeLabel} contract"}`;
 
-  try {
-    const rawVerdict = await StreamClient.getInstance().streamChat(
-      {
-        system: verifierSystemPrompt,
-        messages: [{ role: 'user', content: userAuditPayload }],
-        max_tokens: 1600,
-        temperature: 0.2,
-      },
-      { signal }
-    );
+    const preCheckNote =
+      preFilterViolations.length > 0
+        ? `\n\nAUTOMATED PRE-CHECK VIOLATIONS DETECTED (MUST BE FIXED):\n- ${preFilterViolations.join('\n- ')}`
+        : '';
 
-    const parsed = parseVerifierJson(rawVerdict);
-    if (!parsed) {
+    const userAuditPayload = `STUDENT PROMPT:\n${prompt.slice(0, 1200)}\n\nDRAFTED RESPONSE TO AUDIT (PASS ${pass}/${MAX_VERIFIER_PASSES}):\n${currentDraft.slice(0, 3500)}${preCheckNote}`;
+
+    try {
+      const rawVerdict = await StreamClient.getInstance().streamChat(
+        {
+          system: verifierSystemPrompt,
+          messages: [{ role: 'user', content: userAuditPayload }],
+          max_tokens: 1600,
+          temperature: 0.2,
+        },
+        { signal }
+      );
+
+      verifiedBySubagent = true;
+      const parsed = parseVerifierJson(rawVerdict);
+
+      if (parsed && parsed.pass === false && typeof parsed.revisedResponse === 'string' && parsed.revisedResponse.trim()) {
+        anyRewrite = true;
+        if (Array.isArray(parsed.violations)) {
+          allViolations.push(...parsed.violations.map(String));
+        } else {
+          allViolations.push(...preFilterViolations);
+        }
+        currentDraft = parsed.revisedResponse.trim();
+
+        // If deterministic pre-filter now passes on the rewritten draft, stop early.
+        if (findDeterministicGradeViolations(currentDraft, profile).length === 0) {
+          break;
+        }
+        continue;
+      }
+
+      // If LLM approved AND deterministic pre-filter passed, we are done.
+      if (preFilterViolations.length === 0) {
+        return {
+          passed: !anyRewrite,
+          violations: allViolations,
+          finalResponse: currentDraft,
+          verifiedBySubagent: true,
+        };
+      }
+
+      // Otherwise record pre-filter violations and allow pass 2 if available.
+      allViolations.push(...preFilterViolations);
+      break;
+    } catch (err: any) {
+      if (err?.code === 'aborted' || signal?.aborted) {
+        throw err;
+      }
       return {
-        passed: true,
-        violations: [],
-        finalResponse: trimmedDraft,
-        verifiedBySubagent: true,
+        passed: !anyRewrite,
+        violations: allViolations,
+        finalResponse: currentDraft,
+        verifiedBySubagent,
       };
     }
-
-    if (parsed.pass === false && typeof parsed.revisedResponse === 'string' && parsed.revisedResponse.trim()) {
-      return {
-        passed: false,
-        violations: Array.isArray(parsed.violations) ? parsed.violations.map(String) : ['Grade-level mismatch'],
-        finalResponse: parsed.revisedResponse.trim(),
-        verifiedBySubagent: true,
-      };
-    }
-
-    return {
-      passed: true,
-      violations: Array.isArray(parsed.violations) ? parsed.violations.map(String) : [],
-      finalResponse: trimmedDraft,
-      verifiedBySubagent: true,
-    };
-  } catch (err: any) {
-    if (err?.code === 'aborted' || signal?.aborted) {
-      throw err;
-    }
-    // Fail-open so a transient verifier error never blocks the student from seeing their lesson
-    return {
-      passed: true,
-      violations: [],
-      finalResponse: trimmedDraft,
-      verifiedBySubagent: false,
-    };
   }
+
+  return {
+    passed: !anyRewrite,
+    violations: allViolations,
+    finalResponse: currentDraft,
+    verifiedBySubagent,
+  };
 }
 
 function parseVerifierJson(

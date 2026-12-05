@@ -227,21 +227,21 @@ const BEYOND_GRADE_RULES: Array<{
   {
     requiredGrade: 'college-adult',
     pattern:
-      /\b(partial differential|multivariable calculus|vector calculus|eigenvalue|eigenvector|fourier transform|laplace transform|schr[oö]dinger|lagrangian|hamiltonian|gibbs free energy|nucleophilic|asymptotic|dynamic programming|turing machine|np-complete|linear programming)\b/i,
+      /\b(partial differential|multivariable calculus|vector calculus|divergence|curl|eigenvalue|eigenvector|fourier transform|laplace transform|schr[oö]dinger|lagrangian|hamiltonian|gibbs free energy|entropy|nucleophilic|asymptotic|dynamic programming|turing machine|np-complete|linear programming|is-lm|econometrics|bayesian inference)\b/i,
     label: 'university-level theory',
   },
   // High School (9-12) topics
   {
     requiredGrade: 'grades-9-12',
     pattern:
-      /\b(calculus|derivative|integral|differentiation|integration|l'h[oô]pital|trigonometry|sine|cosine|tangent line|secant line|unit circle|radian|quadratic formula|quadratic equation|logarithm|log\(|polynomial|stoichiometry|molarity|chemical equilibrium|le chatelier|mitosis|meiosis|transcription|translation|punnett square|kinematics|free-body|momentum conservation|snell's law|recursion|binary search|big-o)\b/i,
+      /\b(calculus|derivative|integral|differentiation|integration|l'h[oô]pital|trigonometry|sine|cosine|tangent line|secant line|unit circle|radian|quadratic formula|quadratic equation|logarithm|log\(|polynomial|stoichiometry|molarity|chemical equilibrium|le chatelier|covalent|ionic bond|valence electron|mitosis|meiosis|transcription|translation|punnett square|kinematics|free-body|angular momentum|momentum conservation|snell's law|recursion|binary search|big-o|fiscal multiplier)\b/i,
     label: 'high-school level concepts',
   },
   // Middle School (6-8) topics (triggers warning for Grades 3-5)
   {
     requiredGrade: 'grades-6-8',
     pattern:
-      /\b(algebra|linear equation|slope|y\s*=\s*mx|pythagorean|circumference|pi\s*\*?\s*r|square root|negative integer|exponent|photosynthesis|mitochondria|atom|molecule|periodic table|velocity|acceleration|circuit|voltage)\b/i,
+      /\b(algebra|linear equation|slope|y\s*=\s*mx|pythagorean|circumference|pi\s*\*?\s*r|square root|negative integer|exponent|photosynthesis|mitochondria|atom|molecule|periodic table|velocity|acceleration|circuit|voltage|supply and demand)\b/i,
     label: 'middle-school level concepts',
   },
 ];
@@ -274,4 +274,95 @@ export function isAffirmativeContinueReply(text: string): boolean {
   return /^(yes|yeah|yep|yup|sure|ok|okay|continue|go ahead|proceed|please continue|teach me anyway|yes please|do it|carry on|keep going)$/.test(
     normalized
   );
+}
+
+function countSyllables(word: string): number {
+  const clean = word.toLowerCase().replace(/[^a-z]/g, '');
+  if (!clean) return 0;
+  if (clean.length <= 3) return 1;
+  const trimmed = clean.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+  const matches = trimmed.match(/[aeiouy]{1,2}/g);
+  return Math.max(1, matches ? matches.length : 1);
+}
+
+/**
+ * Computes Flesch-Kincaid Grade Level and average sentence length
+ * (used as a deterministic readability pre-filter before/with the Verifier Subagent).
+ */
+export function computeFleschKincaidGrade(text: string): {
+  grade: number;
+  avgSentenceWords: number;
+  wordCount: number;
+} {
+  const plain = (text || '')
+    .replace(/\[(?:POINT|FOCUS):[^\]]+\]/gi, ' ')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#*_`>$]/g, ' ')
+    .trim();
+  if (!plain) return { grade: 0, avgSentenceWords: 0, wordCount: 0 };
+
+  const sentences = plain
+    .split(/[.!?]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const words = plain
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-zA-Z0-9'-]/g, ''))
+    .filter(Boolean);
+
+  if (words.length === 0) return { grade: 0, avgSentenceWords: 0, wordCount: 0 };
+
+  const sentenceCount = Math.max(1, sentences.length);
+  const totalSyllables = words.reduce((sum, w) => sum + countSyllables(w), 0);
+  const avgSentenceWords = words.length / sentenceCount;
+  const avgSyllablesPerWord = totalSyllables / words.length;
+  const grade = Math.max(0, 0.39 * avgSentenceWords + 11.8 * avgSyllablesPerWord - 15.59);
+
+  return {
+    grade: Number(grade.toFixed(1)),
+    avgSentenceWords: Number(avgSentenceWords.toFixed(1)),
+    wordCount: words.length,
+  };
+}
+
+/**
+ * Deterministic pre-filter inspired by EdTech guardrail pipelines (Flesch-Kincaid +
+ * forbidden notation/jargon + Socratic guiding-question check).
+ */
+export function findDeterministicGradeViolations(
+  response: string,
+  profile: LearnerProfile
+): string[] {
+  const violations: string[] = [];
+  const plain = (response || '')
+    .replace(/\[(?:POINT|FOCUS):[^\]]+\]/gi, ' ')
+    .trim();
+  if (!plain) return violations;
+
+  const { grade, avgSentenceWords, wordCount } = computeFleschKincaidGrade(plain);
+
+  if (profile.gradeLevel === 'grades-3-5') {
+    if (wordCount >= 18 && grade > 6.5) {
+      violations.push(`Reading level too high for Grades 3–5 (Flesch-Kincaid ${grade}, target <= 6.0)`);
+    }
+    if (wordCount >= 18 && avgSentenceWords > 20) {
+      violations.push(`Sentences too long for Grades 3–5 (avg ${avgSentenceWords} words, keep under 18)`);
+    }
+    if (/\b(f\(x\)|dy\/dx|derivative|integral|radian|trigonometry|quadratic|logarithm|polynomial|stoichiometry|eigenvalue)\b/i.test(plain) || /[a-z]\^2|\(\s*x\s*-\s*h\s*\)/i.test(plain)) {
+      violations.push('Contains high-school/algebraic notation or jargon forbidden in Grades 3–5');
+    }
+  } else if (profile.gradeLevel === 'grades-6-8') {
+    if (wordCount >= 20 && grade > 10.0) {
+      violations.push(`Reading level too high for Grades 6–8 (Flesch-Kincaid ${grade}, target <= 9.5)`);
+    }
+    if (/\b(dy\/dx|integral|l'h[oô]pital|eigenvalue|eigenvector|lagrangian|hamiltonian|schr[oö]dinger)\b/i.test(plain)) {
+      violations.push('Contains calculus or university notation forbidden in Grades 6–8');
+    }
+  }
+
+  if (profile.teachingStyle === 'socratic' && wordCount >= 25 && !plain.includes('?')) {
+    violations.push('Socratic mode requires ending with a focused guiding question for the student');
+  }
+
+  return violations;
 }
