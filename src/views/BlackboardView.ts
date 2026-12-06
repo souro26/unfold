@@ -211,10 +211,6 @@ export class BlackboardView {
         this.callbacks.onToggleAgent();
       }
     });
-    document.getElementById('vizQuizBtn')?.addEventListener('click', () => {
-      const title = this.titleEl?.textContent?.trim() || 'this concept';
-      this.callbacks?.onCheckUnderstanding?.(title);
-    });
     this.closeBtn?.addEventListener('click', () => {
       this.close();
       if (this.callbacks?.onBack) {

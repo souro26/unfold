@@ -270,11 +270,6 @@ export class App {
     }
 
     this.bindGlobalKeyboardShortcuts();
-
-    const reportBtn = document.getElementById('agentPanelReportBtn');
-    reportBtn?.addEventListener('click', () => {
-      this.openEducatorReport();
-    });
   }
 
   public openEducatorReport(): void {

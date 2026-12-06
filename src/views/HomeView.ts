@@ -68,15 +68,6 @@ export class HomeView {
     };
     bindStyleBtn(this.socraticBtn, 'socratic');
     bindStyleBtn(this.directBtn, 'direct');
-
-    document.querySelectorAll<HTMLButtonElement>('.quick-lesson-chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        const prompt = chip.dataset.prompt?.trim();
-        if (prompt) {
-          this.callbacks.onQuickPrompt?.(prompt);
-        }
-      });
-    });
   }
 
   public show(): void {
