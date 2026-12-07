@@ -38,6 +38,7 @@ import { detectBeyondGradeLevel, isAffirmativeContinueReply } from './services/G
 import { verifyResponseWithSubagent } from './services/GradeVerifierSubagent';
 import { generateEducatorReportMarkdown } from './services/EducatorReport';
 import { logInteraction } from './services/PreferenceDatasetService';
+import { ChatMemoryEngine } from './services/ChatMemoryEngine';
 import { escapeHtml } from './utils/helpers';
 import { buildConversationHistoryPayload } from './utils/chatContext';
 import {
@@ -320,6 +321,12 @@ export class App {
   }
 
   public selectConversation(id: string): void {
+    // Cancel any in-flight streaming response & speech from the previous chat so nothing bleeds over
+    if (this.activeConversationId !== id) {
+      this.companion.cancel();
+      SpeechService.stop();
+    }
+
     this.conversations = loadConversations();
     this.activeConversationId = id;
     setActiveConversationId(id);
@@ -343,10 +350,10 @@ export class App {
       if (this.blackboardView.isOpen()) {
         this.blackboardView.close();
       }
+      this.clearMessages();
       this.homeView.show();
       this.composer.hide();
       this.agentPanel.close();
-      this.clearMessages();
     }
   }
 
@@ -481,9 +488,15 @@ export class App {
   }
 
   public startNewChat(): void {
+    this.companion.cancel();
+    SpeechService.stop();
+    if (this.screenTeachView.isActive()) {
+      this.screenTeachView.setBannerText('');
+    }
     const conv = createNewConversation('New chat');
     this.conversations = loadConversations();
     this.selectConversation(conv.id);
+    this.clearMessages();
     this.homeView.show();
     this.composer.hide();
     this.agentPanel.close();
@@ -493,6 +506,7 @@ export class App {
     deleteConversation(id);
     this.sessionMemoryByChat.delete(id);
     this.pendingBeyondGradeByChat.delete(id);
+    ChatMemoryEngine.getInstance().clearChat(id);
     DocumentRAGService.getInstance().clearConversation(id);
     this.conversations = loadConversations();
     if (this.activeConversationId === id) {
@@ -587,20 +601,37 @@ export class App {
   private buildScreenTeachMessages(
     prompt: string,
     imageBase64?: string,
-    history?: Message[]
+    history?: Message[],
+    conversationId: string | null = this.activeConversationId
   ) {
-    const msgs: Array<{ role: 'user' | 'assistant'; content: any }> =
-      history && history.length > 0 ? buildConversationHistoryPayload(history, 12) : [];
+    let msgs: Array<{ role: 'user' | 'assistant'; content: any }> = [];
+    let enrichedPrompt = prompt;
+
+    if (history && history.length > 0) {
+      if (conversationId) {
+        const memoryBundle = ChatMemoryEngine.getInstance().syncAndBuildPromptMemory(
+          conversationId,
+          history,
+          prompt
+        );
+        msgs = memoryBundle.shortTermMessages;
+        if (memoryBundle.memorySystemBlock) {
+          enrichedPrompt = `${memoryBundle.memorySystemBlock}\n\n${prompt}`;
+        }
+      } else {
+        msgs = buildConversationHistoryPayload(history, 12);
+      }
+    }
 
     // Ensure strict role alternation if the last history item was already 'user'
     const userContent = !imageBase64
-      ? prompt
+      ? enrichedPrompt
       : [
           {
             type: 'image' as const,
             source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: imageBase64 },
           },
-          { type: 'text' as const, text: prompt },
+          { type: 'text' as const, text: enrichedPrompt },
         ];
 
     if (msgs.length > 0 && msgs[msgs.length - 1].role === 'user' && typeof msgs[msgs.length - 1].content === 'string') {

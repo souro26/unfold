@@ -263,6 +263,22 @@ describe('End-to-End UI & QA Test Suite', () => {
       expect(document.getElementById('searchConversationsModal')).toBeNull();
       expect(selectSpy).toHaveBeenCalledWith(conv2.id);
     });
+
+    it('opening a new chat clears the right-hand Unfold Agent so previous chat messages are not shown', () => {
+      const app = new App();
+      const conv1 = app.getActiveConversation()!;
+      storage.addMessageToConversation(conv1.id, {
+        role: 'user',
+        content: 'Old chat message that must not leak',
+        timestamp: Date.now(),
+      });
+      app.selectConversation(conv1.id);
+      expect(document.getElementById('messages')?.textContent).toContain('Old chat message');
+
+      app.startNewChat();
+      expect(document.getElementById('messages')?.innerHTML).toBe('');
+      expect(document.getElementById('agentPanel')?.classList.contains('open')).toBe(false);
+    });
   });
 
   describe('3. Composer & Messaging Interactions QA', () => {

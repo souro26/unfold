@@ -3,6 +3,7 @@ import { getSettings, sendMessage } from './ipc';
 import { DecisionEngineLogger } from './DecisionEngineLogger';
 import { getConversationHistory } from './storage';
 import { buildConversationHistoryPayload } from '../utils/chatContext';
+import { ChatMemoryEngine } from './ChatMemoryEngine';
 import { PromptPipeline } from './PromptPipeline';
 import { LearnerContextStore } from './LearnerContextStore';
 import { formatLearnerProfilePrompt, loadLearnerProfile } from './LearnerProfile';
@@ -139,7 +140,13 @@ export class AgentOrchestrator {
         detail: 'Compiling structured execution plan and dispatching to drawing agent...',
       });
 
-      const finalAgentPrompt = this.synthesizeDrawingPrompt(cleanPrompt, pedagogy, spatialBlueprint, priorHistory);
+      const finalAgentPrompt = this.synthesizeDrawingPrompt(
+        cleanPrompt,
+        pedagogy,
+        spatialBlueprint,
+        priorHistory,
+        conversationId
+      );
       logger.logFold3Prompt(finalAgentPrompt);
 
       const trace: AgentReasoningTrace = {
@@ -156,7 +163,10 @@ export class AgentOrchestrator {
       // -------------------------------------------------------------
       const settings = await getSettings();
       const llmStartTime = Date.now();
-      const historyPayload = buildConversationHistoryPayload(priorHistory, 12);
+      const historyPayload = conversationId
+        ? ChatMemoryEngine.getInstance().syncAndBuildPromptMemory(conversationId, priorHistory, cleanPrompt)
+            .shortTermMessages
+        : buildConversationHistoryPayload(priorHistory, 12);
       let rawResponse = await sendMessage(
         finalAgentPrompt,
         conversationId,
@@ -1382,23 +1392,32 @@ export class AgentOrchestrator {
     rawPrompt: string,
     pedagogy: PedagogySpec,
     _spatial: SpatialBlueprint,
-    history?: Message[]
+    history?: Message[],
+    conversationId?: string
   ): string {
+    const memoryBundle =
+      conversationId && history && history.length > 0
+        ? ChatMemoryEngine.getInstance().syncAndBuildPromptMemory(conversationId, history, rawPrompt)
+        : null;
 
-    const conversationContext = history && history.length > 0
-      ? `\nONGOING TUTORIAL DIALOGUE HISTORY (Maintain continuous conversational memory across turns):\n` +
-      history
-        .slice(-6)
-        .map((m) => {
-          let clean = m.content.replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, '').replace(/```(?:json)?[\s\S]*?```/gi, '').trim();
-          return `${m.role === 'user' ? 'Student' : 'Master Teacher'}: "${clean.slice(0, 300)}"`;
-        })
-        .join('\n') + '\n'
-      : '';
+    const shortTermHistory = memoryBundle
+      ? memoryBundle.shortTermMessages
+      : history && history.length > 0
+        ? buildConversationHistoryPayload(history, 8)
+        : [];
 
-    const learnerMemory = LearnerContextStore.getInstance().formatContextSummary(5);
-    const learnerMemorySection = learnerMemory
-      ? `\nPRIOR LEARNER CONTEXT (Topics recently studied by this learner):\n${learnerMemory}\n`
+    const conversationContext =
+      shortTermHistory.length > 0
+        ? `\nONGOING TUTORIAL DIALOGUE HISTORY (THIS CHAT ONLY):\n` +
+          shortTermHistory
+            .map((m) => `${m.role === 'user' ? 'Student' : 'Master Teacher'}: "${m.content.slice(0, 300)}"`)
+            .join('\n') +
+          '\n'
+        : '';
+
+    // Strictly per-chat long-term & compacted memory (zero overlap across chats)
+    const learnerMemorySection = memoryBundle?.memorySystemBlock
+      ? `\n${memoryBundle.memorySystemBlock}\n`
       : '';
     const learnerProfileSection = `\n${formatLearnerProfilePrompt(loadLearnerProfile())}\n`;
 

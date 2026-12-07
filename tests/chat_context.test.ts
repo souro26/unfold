@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildConversationHistoryPayload, sanitizeHistoryMessage } from '../src/utils/chatContext';
+import { ChatMemoryEngine } from '../src/services/ChatMemoryEngine';
 import { Message } from '../src/types';
 
 describe('Per-Chat Context Retention (chatContext)', () => {
@@ -46,5 +47,44 @@ describe('Per-Chat Context Retention (chatContext)', () => {
     for (let i = 1; i < payload.length; i++) {
       expect(payload[i].role).not.toBe(payload[i - 1].role);
     }
+  });
+
+  it('ChatMemoryEngine maintains isolated short-term, compacted, and long-term memory per chat with zero overlap', () => {
+    const engine = ChatMemoryEngine.getInstance();
+    engine.clearChat('chat_a');
+    engine.clearChat('chat_b');
+
+    const chatAMessages: Message[] = [];
+    for (let i = 1; i <= 12; i++) {
+      chatAMessages.push({
+        role: 'user',
+        content: `Explain photosynthesis stage ${i} and chlorophyll light absorption`,
+        timestamp: i * 2,
+      });
+      chatAMessages.push({
+        role: 'assistant',
+        content: `Photosynthesis stage ${i} means plants convert sunlight into chemical energy because chlorophyll absorbs light.`,
+        timestamp: i * 2 + 1,
+      });
+    }
+
+    const bundleA = engine.syncAndBuildPromptMemory('chat_a', chatAMessages, 'How does chlorophyll work?');
+    expect(bundleA.stats.shortTermCount).toBeLessThanOrEqual(8);
+    expect(bundleA.stats.compactedCount).toBeGreaterThan(0);
+    expect(bundleA.stats.longTermFactCount).toBeGreaterThan(0);
+    expect(bundleA.memorySystemBlock).toContain('COMPACTED EARLIER CONTEXT');
+    expect(bundleA.memorySystemBlock).toContain('LONG-TERM CHAT MEMORY FACTS');
+    expect(bundleA.memorySystemBlock.toLowerCase()).toContain('chlorophyll');
+
+    // Chat B must have ZERO overlap from Chat A
+    const bundleB = engine.syncAndBuildPromptMemory(
+      'chat_b',
+      [{ role: 'user', content: 'What is a prime number?', timestamp: 100 }],
+      'What is a prime number?'
+    );
+    expect(bundleB.memorySystemBlock).not.toContain('chlorophyll');
+    expect(bundleB.memorySystemBlock).not.toContain('photosynthesis');
+    expect(bundleB.stats.compactedCount).toBe(0);
+    expect(bundleB.shortTermMessages).toEqual([{ role: 'user', content: 'What is a prime number?' }]);
   });
 });
