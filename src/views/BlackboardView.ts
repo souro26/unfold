@@ -1,5 +1,6 @@
 import { BlackboardStep, Point, DrawingElement } from '../types';
 import { SpeechService } from '../services/speech';
+import { buildDistinctVoiceover } from '../utils/narration';
 import { SkiaRenderer } from '../renderer-skia';
 import { RoughRenderer } from '../renderer-rough';
 import { MotionVectorRenderer } from '../renderer-motion';
@@ -621,6 +622,8 @@ export class BlackboardView {
         step: safeIndex + 1,
         title: currentStep.title || '',
         explanation: currentStep.explanation || '',
+        narration: currentStep.narration,
+        takeaway: currentStep.takeaway,
         elements: resolvedElements,
       };
     }
@@ -644,6 +647,8 @@ export class BlackboardView {
       step: safeIndex + 1,
       title: currentStep?.title || '',
       explanation: currentStep?.explanation || '',
+      narration: currentStep?.narration,
+      takeaway: currentStep?.takeaway,
       elements: resolvedElements,
     };
   }
@@ -795,7 +800,13 @@ export class BlackboardView {
 
     PluginManager.getInstance().notifyStepRender(step);
 
-    // Primary: Flick / Latted-style Video Scene Renderer (real video clips + Ken Burns photography + kinetic captions)
+    // Primary: Motion Vector / Chalkboard Engine when geometric/diagram elements exist
+    if (step.elements && step.elements.length > 0) {
+      this.drawCanvas();
+      return;
+    }
+
+    // Fallback for prop-only scenes: Video Scene Renderer
     if (this.ctx && this.canvasEl) {
       const w = this.canvasEl.clientWidth || this.canvasEl.width || 900;
       const h = this.canvasEl.clientHeight || this.canvasEl.height || 560;
@@ -811,7 +822,6 @@ export class BlackboardView {
       return;
     }
 
-    // Fallback: Canvas 2D
     this.drawCanvas();
   }
 
@@ -1167,19 +1177,22 @@ export class BlackboardView {
       }
 
       if (this.ctx && this.canvasEl && this.currentSteps.length > 0) {
-        const currentStep = this.currentSteps[this.currentStepIndex];
-        if (currentStep) {
-          const w = this.canvasEl.clientWidth || this.canvasEl.width || 900;
-          const h = this.canvasEl.clientHeight || this.canvasEl.height || 560;
-          this.videoSceneRenderer.renderFrame(
-            this.ctx,
-            w,
-            h,
-            currentStep,
-            this.currentStepIndex,
-            this.currentSteps.length,
-            this.videoCurrentTime
-          );
+        const accumulated = this.getAccumulatedStep(this.currentStepIndex);
+        if (!accumulated.elements || accumulated.elements.length === 0) {
+          const currentStep = this.currentSteps[this.currentStepIndex];
+          if (currentStep) {
+            const w = this.canvasEl.clientWidth || this.canvasEl.width || 900;
+            const h = this.canvasEl.clientHeight || this.canvasEl.height || 560;
+            this.videoSceneRenderer.renderFrame(
+              this.ctx,
+              w,
+              h,
+              currentStep,
+              this.currentStepIndex,
+              this.currentSteps.length,
+              this.videoCurrentTime
+            );
+          }
         }
       }
 
@@ -1404,6 +1417,7 @@ export class BlackboardView {
     const step = this.currentSteps[this.currentStepIndex];
     if (!step) return '';
 
+    const voiceover = buildDistinctVoiceover(step);
     const range = this.sceneTimeRanges[this.currentStepIndex];
     const progress =
       range && range.duration > 0
@@ -1411,12 +1425,12 @@ export class BlackboardView {
         : 0;
 
     if (progress <= 0.08) {
-      return `${step.title}. ${step.explanation}`.trim();
+      return voiceover;
     }
 
-    const chunks = SpeechService.splitIntoNaturalChunks(step.explanation);
+    const chunks = SpeechService.splitIntoNaturalChunks(voiceover);
     if (chunks.length <= 1) {
-      return step.explanation;
+      return voiceover;
     }
 
     const startIdx = Math.min(chunks.length - 1, Math.floor(progress * chunks.length));
@@ -1456,19 +1470,19 @@ export class BlackboardView {
       return;
     }
 
-    // Start from the sentence matching the current video timestamp so skipping never repeats the intro
+    // Start from the separate descriptive voiceover (distinct from the displayed on-screen script)
     const textToSpeak = useCurrentOffset
       ? this.getSpeakableSliceForCurrentTime()
-      : `${step.title}. ${step.explanation}`;
+      : buildDistinctVoiceover(step);
     SpeechService.speak(textToSpeak, {
       rate: this.playbackSpeed,
       onStart: () => {
         if (this.stepVoiceBtn) this.stepVoiceBtn.textContent = 'Speaking...';
       },
-      onChunkStart: (chunkText) => {
-        // Real-time subtitle sync with the exact sentence chunk being spoken
+      onChunkStart: () => {
+        // Keep the displayed on-screen script separate from the spoken descriptive voiceover
         if (this.videoSubtitlesText) {
-          this.videoSubtitlesText.textContent = chunkText;
+          this.videoSubtitlesText.textContent = step.explanation;
         }
       },
       onEnd: () => {

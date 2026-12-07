@@ -298,8 +298,10 @@ describe('AI-Tutor adaptations', () => {
         {
           step: 1,
           title: 'Core Concepts in Action',
-          explanation:
-            'First we draw the circle. Second we mark point P. Third we rotate the tangent line.',
+          explanation: 'Tangent touches a circle at one point P.',
+          narration:
+            'Core Concepts in Action begins here. Second we mark point P on the curve. Third we rotate the tangent line.',
+          elements: [],
         },
       ]);
 

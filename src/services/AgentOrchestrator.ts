@@ -1407,10 +1407,11 @@ Design 4 progressive animated video scenes 100% tailored to "${rawPrompt}".
 For EACH scene in your \`\`\`json\`\`\` block, provide:
 - "step": 1..4
 - "title": Short engaging scene title
-- "explanation": Warm spoken teacher narration for this scene
-- "visualPrompt": Vivid animated scene description
+- "explanation": Concise on-screen reading text / key concept for this scene
+- "narration": Separate conversational voiceover describing what is being drawn visually on screen (NEVER repeat "explanation" word-for-word!)
+- "visualPrompt": Vivid animated mathematical/conceptual scene description
 - "captionHighlight": Short key phrase or formula badge overlaid on screen
-- "visualProps": Array of animated visual props matching your narration (e.g. emoji groups like { "kind": "emoji", "icon": "🍎", "count": 3, "label": "3 apples" }, fraction pies like { "kind": "fraction", "numerator": 1, "denominator": 2, "icon": "🍕", "label": "1/2" }, geometric shapes like { "kind": "shape", "shape": "triangle", "label": "Triangle" }, operators like { "kind": "operator", "symbol": "+" }, or badges like { "kind": "badge", "text": "..." }).
+- "visualProps": Array of animated visual props matching your visual scene (e.g. emoji groups like { "kind": "emoji", "icon": "🍎", "count": 3, "label": "3 apples" }, fraction pies like { "kind": "fraction", "numerator": 1, "denominator": 2, "icon": "🍕", "label": "1/2" }, geometric shapes like { "kind": "shape", "shape": "triangle", "label": "Triangle" }, operators like { "kind": "operator", "symbol": "+" }, or badges like { "kind": "badge", "text": "..." }).
 Do NOT output x/y coordinates or SVG paths—only output the 4 animated scenes with concrete visualProps!`;
 
     return `[UNFOLD MULTI-LAYER REASONING TRACE]
@@ -1425,12 +1426,12 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
 1. TEACH LIKE A REAL HUMAN:
    - Start with a concrete, relatable story or physical example BEFORE naming the formal definition (e.g., for division: "Let's say you have 3 apples and 2 friends...").
    - Adapt every word and example strictly to the student's LEARNER LEVEL and TEACHING STYLE above.
-2. SEPARATE CHAT READING FROM VIDEO VOICEOVER:
-   - Markdown (### Step 1..4): Clean, structured reading notes for the chat panel.
-   - JSON "explanation": Natural, conversational spoken voiceover describing what is happening on the video screen in that scene—DO NOT repeat the chat text word-for-word!
+2. SEPARATE DISPLAYED SCRIPT FROM SPOKEN VOICEOVER:
+   - Markdown (### Step 1..4) & JSON "explanation": Clean, concise reading notes displayed on screen.
+   - JSON "narration": Separate, conversational spoken voiceover that describes what is appearing visually on the board right now—DO NOT read "explanation" or the chat text word-for-word!
    - NEVER use robotic developer commands ("Establish entity...", "Render diagram...").
-3. Keep <reasoning> ultra-brief (3 short bullets max) so you have full token budget for all 4 Markdown steps AND the complete \`\`\`json\`\`\` block with "visualProps", "captionHighlight", and spoken "explanation".
-5. In your \`\`\`json block, provide the 4 progressive steps with explicit coordinates ("rect", "circle", "line", "arrow", "path", "text") matching the canvas layout, and the full spoken teacher script in "explanation".`;
+3. Keep <reasoning> ultra-brief (3 short bullets max) so you have full token budget for all 4 Markdown steps AND the complete \`\`\`json\`\`\` block with "explanation", separate "narration", "visualProps", and "captionHighlight".
+5. In your \`\`\`json block, provide the 4 progressive steps with explicit coordinates ("rect", "circle", "line", "arrow", "path", "text") matching the canvas layout, concise on-screen "explanation", and separate descriptive "narration".`;
   }
 
   // =========================================================================
@@ -1505,10 +1506,18 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
             fallbackSpatial.stepBlueprints[idx]?.elements || []
           );
 
+          const explicitNarration =
+            typeof s.narration === 'string' && s.narration.trim()
+              ? s.narration.trim()
+              : typeof s.voiceover === 'string' && s.voiceover.trim()
+                ? s.voiceover.trim()
+                : undefined;
+
           return {
             step: stepNum,
             title: s.title || mdEntry?.title || fallbackSpatial.stepBlueprints[idx]?.title || `Step ${stepNum}`,
             explanation,
+            narration: explicitNarration,
             videoQuery:
               typeof s.videoQuery === 'string' && s.videoQuery.trim()
                 ? s.videoQuery.trim()

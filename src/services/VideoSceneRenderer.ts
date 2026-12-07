@@ -8,7 +8,6 @@
  */
 
 import { BlackboardStep, VisualProp } from '../types';
-import { StreamClient } from './StreamClient';
 
 interface CachedSceneMedia {
   status: 'loading' | 'ready' | 'none';
@@ -22,6 +21,8 @@ export class VideoSceneRenderer {
   private cache = new Map<string, CachedSceneMedia>();
 
   public preloadSteps(steps: BlackboardStep[], onReady?: () => void): void {
+    // Use pure 3Blue1Brown-style procedural vector & prop rendering instead of
+    // fetching unrelated stock photos/videos (like bicycles for circle geometry).
     for (const step of steps) {
       const key = this.getKey(step);
       if (this.cache.has(key)) continue;
@@ -31,27 +32,7 @@ export class VideoSceneRenderer {
         continue;
       }
 
-      const query = (step.videoQuery || '').trim();
-      if (!query) {
-        this.cache.set(key, { status: 'none', mediaType: 'none' });
-        continue;
-      }
-
-      this.cache.set(key, { status: 'loading', mediaType: 'none' });
-      void StreamClient.getInstance()
-        .generateSceneMedia(query, step.visualPrompt)
-        .then((res) => {
-          if (res.mediaType === 'video' && res.url) {
-            step.mediaType = 'video';
-            step.mediaUrl = res.url;
-            this.loadVideoUrl(key, res.url, onReady);
-          } else {
-            this.cache.set(key, { status: 'none', mediaType: 'none' });
-          }
-        })
-        .catch(() => {
-          this.cache.set(key, { status: 'none', mediaType: 'none' });
-        });
+      this.cache.set(key, { status: 'none', mediaType: 'none' });
     }
   }
 

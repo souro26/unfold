@@ -84,6 +84,8 @@ export interface BlackboardStep {
   step: number;
   title: string;
   explanation: string;
+  /** Separate conversational voiceover describing what appears on screen (never reads explanation verbatim) */
+  narration?: string;
   code?: string;
   /** Short 2-4 word search query for real video/photo footage (Flick/Latted style) */
   videoQuery?: string;
