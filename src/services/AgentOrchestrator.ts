@@ -770,6 +770,10 @@ export class AgentOrchestrator {
       text: '#f8f8f2', // Crisp Chalk White
     };
 
+    if (/(fraction|denominator|numerator)/i.test(pedagogy.concept)) {
+      return this.buildFractionsSpatialBlueprint(origin, palette, pedagogy);
+    }
+
     if (/(basic\s+shapes|shapes|circle|square|triangle|rectangle|polygon)/i.test(pedagogy.concept) && !/tangent|derivative|calculus/i.test(pedagogy.concept)) {
       return this.buildBasicShapesSpatialBlueprint(origin, palette, pedagogy);
     }
@@ -1350,27 +1354,69 @@ export class AgentOrchestrator {
     };
   }
 
-  private buildGeneralSpatialBlueprint(origin: Point, palette: any, pedagogy: PedagogySpec): SpatialBlueprint {
+  private buildFractionsSpatialBlueprint(origin: Point, palette: any, pedagogy: PedagogySpec): SpatialBlueprint {
     const step1: DrawingElement[] = [
-      { id: 'entity_a', type: 'rect', color: palette.primary, strokeWidth: 2.5, start: { x: 150, y: 170 }, width: 220, height: 150, text: `Core Idea` },
-      { id: 'entity_b', type: 'rect', color: palette.secondary, strokeWidth: 2.5, start: { x: 530, y: 170 }, width: 220, height: 150, text: `Real-World Example` },
-      { id: 'badge_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 120, y: 65 }, width: 340, height: 45, text: `${pedagogy.concept}` },
+      { id: 'frac_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 150, y: 50 }, width: 600, height: 46, text: 'Fractions With Different Denominators: 1/2 + 1/3' },
+      { id: 'pie_half', type: 'circle', color: palette.primary, strokeWidth: 3, start: { x: 260, y: 240 }, radius: 85, text: '1/2 (2 equal parts)' },
+      { id: 'div_half', type: 'line', color: palette.primary, strokeWidth: 2.5, start: { x: 260, y: 155 }, end: { x: 260, y: 325 } },
+      { id: 'plus_sign', type: 'text', color: palette.auxiliary, strokeWidth: 2, start: { x: 450, y: 240 }, text: '+' },
+      { id: 'pie_third', type: 'circle', color: palette.secondary, strokeWidth: 3, start: { x: 640, y: 240 }, radius: 85, text: '1/3 (3 equal parts)' },
+      { id: 'div_t1', type: 'line', color: palette.secondary, strokeWidth: 2.5, start: { x: 640, y: 240 }, end: { x: 640, y: 155 } },
+      { id: 'div_t2', type: 'line', color: palette.secondary, strokeWidth: 2.5, start: { x: 640, y: 240 }, end: { x: 714, y: 282 } },
+      { id: 'div_t3', type: 'line', color: palette.secondary, strokeWidth: 2.5, start: { x: 640, y: 240 }, end: { x: 566, y: 282 } },
     ];
 
     const step2: DrawingElement[] = [
       ...step1,
-      { id: 'mechanism_arrow', type: 'arrow', color: palette.accent, strokeWidth: 3.5, start: { x: 375, y: 245 }, end: { x: 525, y: 245 }, text: 'How It Connects' },
-      { id: 'center_indicator', type: 'circle', color: palette.highlight, strokeWidth: 2.5, start: { x: 450, y: 200 }, radius: 18, text: 'Key Link' },
+      { id: 'lcd_note', type: 'rect', color: palette.accent, fill: 'rgba(189, 147, 249, 0.14)', strokeWidth: 2, start: { x: 180, y: 385 }, width: 540, height: 55, text: 'Different slice sizes! Split both into 6 equal slices (LCD = 6)' },
     ];
 
     const step3: DrawingElement[] = [
-      ...step2,
-      { id: 'contrast_badge', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.12)', strokeWidth: 1.5, start: { x: 500, y: 65 }, width: 300, height: 45, text: 'Compare & Contrast' },
+      { id: 'frac_eq_title', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.1)', strokeWidth: 1.5, start: { x: 150, y: 50 }, width: 600, height: 46, text: 'Same-Size Slices: 1/2 = 3/6  and  1/3 = 2/6' },
+      { id: 'bar_left', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.14)', strokeWidth: 2.5, start: { x: 130, y: 190 }, width: 240, height: 90, text: '3/6 (3 sixths)' },
+      { id: 'plus_eq', type: 'text', color: palette.auxiliary, strokeWidth: 2, start: { x: 450, y: 235 }, text: '+' },
+      { id: 'bar_right', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.14)', strokeWidth: 2.5, start: { x: 530, y: 190 }, width: 240, height: 90, text: '2/6 (2 sixths)' },
+      { id: 'arrow_combine', type: 'arrow', color: palette.accent, strokeWidth: 3, start: { x: 450, y: 300 }, end: { x: 450, y: 375 }, text: 'Combine slices' },
+      { id: 'bar_sum', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.18)', strokeWidth: 2.5, start: { x: 250, y: 385 }, width: 400, height: 70, text: '3/6 + 2/6 = 5/6' },
     ];
 
     const step4: DrawingElement[] = [
       ...step3,
-      { id: 'summary_card', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.15)', strokeWidth: 2, start: { x: 180, y: 415 }, width: 540, height: 55, text: `Big Takeaway: ${pedagogy.concept}` },
+      { id: 'frac_takeaway', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.18)', strokeWidth: 2, start: { x: 140, y: 475 }, width: 620, height: 50, text: 'Key Rule: Match the bottom numbers (denominators), then add the tops!' },
+    ];
+
+    return {
+      coordinateFrame: { origin, width: 900, height: 560, showAxes: false },
+      colorPalette: palette,
+      stepBlueprints: [
+        { stepNumber: 1, title: 'Different-Sized Slices', explanation: '1/2 has bigger slices than 1/3, so we cannot add them directly yet.', elements: step1 },
+        { stepNumber: 2, title: 'Find a Common Slice Size', explanation: 'Split both circles into 6 equal slices so every slice is the exact same size.', elements: step2 },
+        { stepNumber: 3, title: 'Add Matching Slices', explanation: '1/2 becomes 3/6 and 1/3 becomes 2/6. Together, 3/6 + 2/6 = 5/6.', elements: step3 },
+        { stepNumber: 4, title: 'The Golden Rule of Fractions', explanation: pedagogy.progressionStages[3]?.narrationScript || 'Always match the denominators first, then add the numerators!', elements: step4 },
+      ],
+    };
+  }
+
+  private buildGeneralSpatialBlueprint(origin: Point, palette: any, pedagogy: PedagogySpec): SpatialBlueprint {
+    const step1: DrawingElement[] = [
+      { id: 'badge_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 90, y: 55 }, width: 720, height: 54, text: `${pedagogy.concept}` },
+      { id: 'entity_a', type: 'rect', color: palette.primary, strokeWidth: 2.5, start: { x: 120, y: 175 }, width: 240, height: 145, text: `Core Idea` },
+      { id: 'entity_b', type: 'rect', color: palette.secondary, strokeWidth: 2.5, start: { x: 540, y: 175 }, width: 240, height: 145, text: `Real-World Example` },
+    ];
+
+    const step2: DrawingElement[] = [
+      ...step1,
+      { id: 'mechanism_arrow', type: 'arrow', color: palette.accent, strokeWidth: 3.5, start: { x: 370, y: 248 }, end: { x: 530, y: 248 }, text: 'Connects To' },
+    ];
+
+    const step3: DrawingElement[] = [
+      ...step2,
+      { id: 'contrast_badge', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.12)', strokeWidth: 1.5, start: { x: 260, y: 345 }, width: 380, height: 48, text: 'Compare & Contrast' },
+    ];
+
+    const step4: DrawingElement[] = [
+      ...step3,
+      { id: 'summary_card', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.15)', strokeWidth: 2, start: { x: 110, y: 425 }, width: 680, height: 60, text: `Big Takeaway: ${pedagogy.concept}` },
     ];
 
     return {
@@ -1516,14 +1562,20 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
             explanation = fallbackSpatial.stepBlueprints[idx]?.explanation || '';
           }
 
+          const hasVisualProps = Array.isArray(s.visualProps) && s.visualProps.length > 0;
           const rawElements =
             s.elements && s.elements.length > 0
               ? s.elements
-              : fallbackSpatial.stepBlueprints[idx]?.elements || [];
-          const normalizedElements = PromptPipeline.getInstance().validateAndNormalizeElements(
-            rawElements,
-            fallbackSpatial.stepBlueprints[idx]?.elements || []
-          );
+              : hasVisualProps
+                ? []
+                : fallbackSpatial.stepBlueprints[idx]?.elements || [];
+          const normalizedElements =
+            rawElements.length > 0
+              ? PromptPipeline.getInstance().validateAndNormalizeElements(
+                  rawElements,
+                  fallbackSpatial.stepBlueprints[idx]?.elements || []
+                )
+              : [];
 
           const explicitNarration =
             typeof s.narration === 'string' && s.narration.trim()

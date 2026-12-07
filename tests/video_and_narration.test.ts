@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { VideoSceneRenderer } from '../src/services/VideoSceneRenderer';
 import { StreamClient } from '../src/services/StreamClient';
 import { buildDistinctVoiceover } from '../src/utils/narration';
+import { AgentOrchestrator } from '../src/services/AgentOrchestrator';
 import { BlackboardStep } from '../src/types';
 
 describe('Video Rendering & Separate Voiceover Narration', () => {
@@ -61,5 +62,20 @@ describe('Video Rendering & Separate Voiceover Narration', () => {
     expect(spoken).toContain('circle');
     expect(spoken).toContain('straight line');
     expect(spoken).toContain('Point P (90°)');
+  });
+
+  it('fractions blueprint draws visual fraction slices/bars instead of generic Core Idea boxes', () => {
+    const orchestrator = AgentOrchestrator.getInstance();
+    const pedagogy = orchestrator.deconstructPedagogy('how adding fractions with different denominators works');
+    const blueprint = orchestrator.architectSpatialBlueprint(pedagogy);
+
+    const allTexts = blueprint.stepBlueprints
+      .flatMap((s) => s.elements)
+      .map((e) => e.text || '')
+      .join(' ');
+    expect(allTexts).toContain('1/2');
+    expect(allTexts).toContain('1/3');
+    expect(allTexts).toContain('5/6');
+    expect(allTexts).not.toContain('Core Idea');
   });
 });

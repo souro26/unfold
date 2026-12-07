@@ -458,7 +458,26 @@ export class MotionVectorRenderer {
           ctx.font = '600 14px "Inter", system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(el.text, cx, cy);
+          const maxTextWidth = Math.max(40, w - 24);
+          const words = el.text.split(/\s+/);
+          const lines: string[] = [];
+          let currentLine = '';
+          for (const word of words) {
+            const testLine = currentLine ? `${currentLine} ${word}` : word;
+            if (ctx.measureText(testLine).width <= maxTextWidth) {
+              currentLine = testLine;
+            } else {
+              if (currentLine) lines.push(currentLine);
+              currentLine = word;
+            }
+          }
+          if (currentLine) lines.push(currentLine);
+
+          const lineHeight = 18;
+          const startY = cy - ((lines.length - 1) * lineHeight) / 2;
+          lines.forEach((line, i) => {
+            ctx.fillText(line, cx, startY + i * lineHeight, maxTextWidth);
+          });
         }
         break;
       }
