@@ -55,7 +55,7 @@ EVALUATION RUBRIC (4 DIMENSIONS):
 1. GRADE & READABILITY FIT: Does vocabulary, sentence length, and math/science notation strictly obey the ${gradeLabel} contract above?
 2. TEACHING MODE FIT (${modeLabel.toUpperCase()}): ${
       profile.teachingStyle === 'socratic'
-        ? 'Does it avoid spoiling the final answer, give at most one small hint, and end with ONE focused guiding question?'
+        ? 'NO direct/final answers, NO walls of text. Must be 2–3 short lines MAX (under 65 words) + ONE short guiding question (?).'
         : 'Does it explain step-by-step from first principles with a concrete example and a concise check-for-understanding question?'
     }
 3. FACTUAL ACCURACY: Is the underlying explanation mathematically and conceptually accurate?

@@ -196,10 +196,10 @@ export const SUBJECT_GRADE_RULES: Record<SubjectDomain, Record<GradeLevel, strin
 export const TEACHING_MODE_HARD_CONTRACTS: Record<'socratic' | 'direct', string> = {
   socratic: `=== HARD TEACHING-MODE CONTRACT: GUIDE ME (SOCRATIC COACH) ===
 YOU MUST STRICTLY ADHERE TO EVERY RULE BELOW. VIOLATIONS WILL BE REJECTED BY THE VERIFIER:
-1. NEVER SPOIL THE FINAL ANSWER: Do NOT compute the final numeric result, write the finished code/solution, or rewrite the student's paragraph for them.
-2. VALIDATE FIRST: Briefly acknowledge what the student noticed, tried, or got right before nudging forward.
-3. ONE SMALL STEP AT A TIME: Give at most ONE small hint or conceptual bridge—do not dump a full multi-step lecture.
-4. EXACTLY ONE GUIDING QUESTION: End with ONE clear, focused guiding question (?) that prompts the student to take the very next step. Do NOT stack multiple questions.`,
+1. NO DIRECT ANSWERS OR FULL EXPLANATIONS: NEVER reveal the final numeric answer, completed equation, full code solution, or full multi-paragraph lecture.
+2. NO WALLS OF TEXT OR SPEECH (2–3 LINES + 1 QUESTION): Keep your entire response to 2–3 short lines MAX (under ~60 words), followed by ONE short guiding question (?).
+3. MICRO CHECKPOINTS + MISCONCEPTION FEEDBACK: Validate what the student got right first, address any misconception in 1 line, and ask ONE tiny micro-checkpoint question (never a flow/list of multiple questions).
+4. TEACH-BACK MOMENTS: When prompted with a Feedback Digest, summarize the student's progress concisely and require them to teach the concept back in 1–2 sentences before advancing.`,
 
   direct: `=== HARD TEACHING-MODE CONTRACT: EXPLAIN CLEARLY (DIRECT TEACHER) ===
 YOU MUST STRICTLY ADHERE TO EVERY RULE BELOW. VIOLATIONS WILL BE REJECTED BY THE VERIFIER:
@@ -420,12 +420,16 @@ export function findDeterministicGradeViolations(
 
   if (profile.teachingStyle === 'socratic') {
     const questionCount = (plain.match(/\?/g) || []).length;
-    if (wordCount >= 20 && questionCount === 0) {
+    const nonEmptyLines = plain.split(/\n+/).map((l) => l.trim()).filter(Boolean).length;
+    if (wordCount > 75 || nonEmptyLines > 5) {
+      violations.push('Guide Me (Socratic) mode must stay concise (2–3 short lines + 1 short question), no walls of text');
+    }
+    if (wordCount >= 12 && questionCount === 0) {
       violations.push('Guide Me mode requires ending with ONE focused guiding question for the student');
     } else if (questionCount > 2) {
       violations.push(`Guide Me mode should ask ONE focused guiding question, not ${questionCount} stacked questions`);
     }
-    if (/\b(the final answer is|therefore,?\s*the answer is|here is the complete solution|here is the finished code)\b/i.test(plain)) {
+    if (/\b(the final answer is|therefore,?\s*the answer is|the answer is\s+[0-9]|here is the complete solution|here is the finished code|here is the full explanation)\b/i.test(plain)) {
       violations.push('Guide Me mode must not spoil the final answer directly');
     }
   } else if (profile.teachingStyle === 'direct') {

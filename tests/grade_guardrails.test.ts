@@ -9,6 +9,7 @@ import {
   isAffirmativeContinueReply,
 } from '../src/services/GradeCurriculum';
 import { verifyResponseWithSubagent } from '../src/services/GradeVerifierSubagent';
+import { SocraticCoachEngine } from '../src/services/SocraticCoachEngine';
 import { StreamClient } from '../src/services/StreamClient';
 
 describe('Hard Grade & Subject System Prompts + Internal Verifier Subagent', () => {
@@ -125,11 +126,18 @@ describe('Hard Grade & Subject System Prompts + Internal Verifier Subagent', () 
     );
 
     expect(guideMeMath).toContain('GUIDE ME');
-    expect(guideMeMath).toContain('NEVER SPOIL THE FINAL ANSWER');
+    expect(guideMeMath).toContain('NO DIRECT ANSWERS');
     expect(guideMeMath).toContain('MATH GUIDE-ME');
 
     expect(explainClearlyCs).toContain('EXPLAIN CLEARLY');
     expect(explainClearlyCs).toContain('CS EXPLAIN-CLEARLY');
+
+    const wallOfText = Array.from({ length: 85 }, () => 'word').join(' ') + '?';
+    const wallViolations = findDeterministicGradeViolations(wallOfText, {
+      gradeLevel: 'grades-6-8',
+      teachingStyle: 'socratic',
+    });
+    expect(wallViolations.some((v) => v.includes('no walls of text'))).toBe(true);
 
     const spoilerViolations = findDeterministicGradeViolations(
       'Great start! The final answer is 42. Try another one? Or maybe check step 2? What about step 3?',
@@ -143,5 +151,35 @@ describe('Hard Grade & Subject System Prompts + Internal Verifier Subagent', () 
       teachingStyle: 'direct',
     });
     expect(terseDirectViolations.some((v) => v.includes('Explain Clearly mode'))).toBe(true);
+  });
+
+  it('SocraticCoachEngine tracks micro-checkpoints, misconception feedback, and triggers 5-turn / 15-min Teach-Back digest', () => {
+    const engine = SocraticCoachEngine.getInstance();
+    engine.clearChat('soc_demo');
+
+    const t1 = engine.recordTurnAndBuildDirective('soc_demo', 'just tell me the answer', 1000);
+    expect(t1.checkpointNumber).toBe(1);
+    expect(t1.isDigestAndTeachBack).toBe(false);
+    expect(t1.directive).toContain('Politely refuse to spoil it');
+
+    const t2 = engine.recordTurnAndBuildDirective('soc_demo', 'i think we add the bottom numbers', 2000);
+    expect(t2.checkpointNumber).toBe(2);
+    expect(t2.directive).toContain('hidden misconception');
+
+    engine.recordTurnAndBuildDirective('soc_demo', 'oh because slices are different sizes', 3000);
+    engine.recordTurnAndBuildDirective('soc_demo', 'so we split into 6', 4000);
+    const t5 = engine.recordTurnAndBuildDirective('soc_demo', 'then 3/6 + 2/6', 5000);
+
+    expect(t5.isDigestAndTeachBack).toBe(true);
+    expect(t5.collectedFeedback.length).toBe(5);
+    expect(t5.directive).toContain('FEEDBACK DIGEST & REQUIRED TEACH-BACK MOMENT');
+
+    const teachBackEval = engine.recordTurnAndBuildDirective(
+      'soc_demo',
+      'You match the denominators first so every slice is the same size, then add the tops.',
+      6000
+    );
+    expect(teachBackEval.isDigestAndTeachBack).toBe(false);
+    expect(teachBackEval.directive).toContain('TEACH-BACK EVALUATION');
   });
 });

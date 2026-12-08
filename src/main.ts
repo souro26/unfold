@@ -39,6 +39,7 @@ import { verifyResponseWithSubagent } from './services/GradeVerifierSubagent';
 import { generateEducatorReportMarkdown } from './services/EducatorReport';
 import { logInteraction } from './services/PreferenceDatasetService';
 import { ChatMemoryEngine } from './services/ChatMemoryEngine';
+import { SocraticCoachEngine } from './services/SocraticCoachEngine';
 import { escapeHtml } from './utils/helpers';
 import { buildConversationHistoryPayload } from './utils/chatContext';
 import {
@@ -507,6 +508,7 @@ export class App {
     this.sessionMemoryByChat.delete(id);
     this.pendingBeyondGradeByChat.delete(id);
     ChatMemoryEngine.getInstance().clearChat(id);
+    SocraticCoachEngine.getInstance().clearChat(id);
     DocumentRAGService.getInstance().clearConversation(id);
     this.conversations = loadConversations();
     if (this.activeConversationId === id) {
@@ -905,9 +907,17 @@ export class App {
     }
 
     const ragContext = rag.buildRagContext(this.activeConversationId!, text);
-    const agentInputPrompt = ragContext
-      ? `${text}\n\n[ATTACHED DOCUMENT CONTEXT — USE THIS TO ANSWER ACCURATELY]\n${ragContext}`
-      : text;
+    const socraticDirective =
+      currentProfile.teachingStyle === 'socratic'
+        ? SocraticCoachEngine.getInstance().recordTurnAndBuildDirective(activeConvId, text).directive
+        : '';
+    const agentInputPrompt = [
+      text,
+      ragContext ? `[ATTACHED DOCUMENT CONTEXT — USE THIS TO ANSWER ACCURATELY]\n${ragContext}` : '',
+      socraticDirective,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
     const displayContent =
       attachmentLabels.length > 0 ? `${attachmentLabels.join('  ')}\n\n${text}` : text;
 
