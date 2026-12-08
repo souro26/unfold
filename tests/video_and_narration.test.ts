@@ -64,18 +64,33 @@ describe('Video Rendering & Separate Voiceover Narration', () => {
     expect(spoken).toContain('Point P (90°)');
   });
 
-  it('fractions blueprint draws visual fraction slices/bars instead of generic Core Idea boxes', () => {
+  it('fractions blueprint uses animated visualProps fraction pies instead of generic boxes', () => {
     const orchestrator = AgentOrchestrator.getInstance();
     const pedagogy = orchestrator.deconstructPedagogy('how adding fractions with different denominators works');
     const blueprint = orchestrator.architectSpatialBlueprint(pedagogy);
 
-    const allTexts = blueprint.stepBlueprints
-      .flatMap((s) => s.elements)
-      .map((e) => e.text || '')
+    const allProps = blueprint.stepBlueprints.flatMap((s) => s.visualProps || []);
+    const fractionLabels = allProps
+      .filter((p) => p.kind === 'fraction')
+      .map((p: any) => p.label || `${p.numerator}/${p.denominator}`)
       .join(' ');
-    expect(allTexts).toContain('1/2');
-    expect(allTexts).toContain('1/3');
-    expect(allTexts).toContain('5/6');
-    expect(allTexts).not.toContain('Core Idea');
+    expect(fractionLabels).toContain('1/2');
+    expect(fractionLabels).toContain('1/3');
+    expect(fractionLabels).toContain('5/6');
+    expect(blueprint.stepBlueprints.every((s) => s.elements.length === 0)).toBe(true);
+  });
+
+  it('tangent blueprint produces circle and tangent geometry elements with zero bicycle emojis', () => {
+    const orchestrator = AgentOrchestrator.getInstance();
+    const pedagogy = orchestrator.deconstructPedagogy('Explain what a tangent line to a circle is');
+    const blueprint = orchestrator.architectSpatialBlueprint(pedagogy);
+
+    const allElements = blueprint.stepBlueprints.flatMap((s) => s.elements);
+    expect(allElements.some((e) => e.type === 'circle')).toBe(true);
+    expect(allElements.some((e) => e.type === 'line')).toBe(true);
+    const hasVisualEmoji = blueprint.stepBlueprints.some((s) =>
+      (s.visualProps || []).some((p) => p.kind === 'emoji')
+    );
+    expect(hasVisualEmoji).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { BlackboardStep, DrawingElement, Point, Message } from '../types';
+import { BlackboardStep, DrawingElement, Point, Message, VisualProp } from '../types';
 import { getSettings, sendMessage } from './ipc';
 import { DecisionEngineLogger } from './DecisionEngineLogger';
 import { getConversationHistory } from './storage';
@@ -43,6 +43,9 @@ export interface SpatialBlueprint {
     stepNumber: number;
     title: string;
     explanation: string;
+    narration?: string;
+    captionHighlight?: string;
+    visualProps?: VisualProp[];
     elements: DrawingElement[];
   }[];
 }
@@ -774,16 +777,16 @@ export class AgentOrchestrator {
       return this.buildFractionsSpatialBlueprint(origin, palette, pedagogy);
     }
 
+    if (/tangent/i.test(pedagogy.concept)) {
+      return this.buildTangentSpatialBlueprint(origin, palette, pedagogy);
+    }
+
     if (/(basic\s+shapes|shapes|circle|square|triangle|rectangle|polygon)/i.test(pedagogy.concept) && !/tangent|derivative|calculus/i.test(pedagogy.concept)) {
       return this.buildBasicShapesSpatialBlueprint(origin, palette, pedagogy);
     }
 
     if (pedagogy.domain === 'mathematics' && /(function|mapping|domain|codomain)/i.test(pedagogy.concept)) {
       return this.buildMathFunctionSpatialBlueprint(origin, palette, pedagogy);
-    }
-
-    if (pedagogy.domain === 'mathematics' && /tangent/i.test(pedagogy.concept)) {
-      return this.buildTangentSpatialBlueprint(origin, palette, pedagogy);
     }
 
     if (pedagogy.domain === 'mathematics' && /(set|union|intersection|venn|subset)/i.test(pedagogy.concept)) {
@@ -1355,44 +1358,62 @@ export class AgentOrchestrator {
   }
 
   private buildFractionsSpatialBlueprint(origin: Point, palette: any, pedagogy: PedagogySpec): SpatialBlueprint {
-    const step1: DrawingElement[] = [
-      { id: 'frac_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 150, y: 50 }, width: 600, height: 46, text: 'Fractions With Different Denominators: 1/2 + 1/3' },
-      { id: 'pie_half', type: 'circle', color: palette.primary, strokeWidth: 3, start: { x: 260, y: 240 }, radius: 85, text: '1/2 (2 equal parts)' },
-      { id: 'div_half', type: 'line', color: palette.primary, strokeWidth: 2.5, start: { x: 260, y: 155 }, end: { x: 260, y: 325 } },
-      { id: 'plus_sign', type: 'text', color: palette.auxiliary, strokeWidth: 2, start: { x: 450, y: 240 }, text: '+' },
-      { id: 'pie_third', type: 'circle', color: palette.secondary, strokeWidth: 3, start: { x: 640, y: 240 }, radius: 85, text: '1/3 (3 equal parts)' },
-      { id: 'div_t1', type: 'line', color: palette.secondary, strokeWidth: 2.5, start: { x: 640, y: 240 }, end: { x: 640, y: 155 } },
-      { id: 'div_t2', type: 'line', color: palette.secondary, strokeWidth: 2.5, start: { x: 640, y: 240 }, end: { x: 714, y: 282 } },
-      { id: 'div_t3', type: 'line', color: palette.secondary, strokeWidth: 2.5, start: { x: 640, y: 240 }, end: { x: 566, y: 282 } },
-    ];
-
-    const step2: DrawingElement[] = [
-      ...step1,
-      { id: 'lcd_note', type: 'rect', color: palette.accent, fill: 'rgba(189, 147, 249, 0.14)', strokeWidth: 2, start: { x: 180, y: 385 }, width: 540, height: 55, text: 'Different slice sizes! Split both into 6 equal slices (LCD = 6)' },
-    ];
-
-    const step3: DrawingElement[] = [
-      { id: 'frac_eq_title', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.1)', strokeWidth: 1.5, start: { x: 150, y: 50 }, width: 600, height: 46, text: 'Same-Size Slices: 1/2 = 3/6  and  1/3 = 2/6' },
-      { id: 'bar_left', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.14)', strokeWidth: 2.5, start: { x: 130, y: 190 }, width: 240, height: 90, text: '3/6 (3 sixths)' },
-      { id: 'plus_eq', type: 'text', color: palette.auxiliary, strokeWidth: 2, start: { x: 450, y: 235 }, text: '+' },
-      { id: 'bar_right', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.14)', strokeWidth: 2.5, start: { x: 530, y: 190 }, width: 240, height: 90, text: '2/6 (2 sixths)' },
-      { id: 'arrow_combine', type: 'arrow', color: palette.accent, strokeWidth: 3, start: { x: 450, y: 300 }, end: { x: 450, y: 375 }, text: 'Combine slices' },
-      { id: 'bar_sum', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.18)', strokeWidth: 2.5, start: { x: 250, y: 385 }, width: 400, height: 70, text: '3/6 + 2/6 = 5/6' },
-    ];
-
-    const step4: DrawingElement[] = [
-      ...step3,
-      { id: 'frac_takeaway', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.18)', strokeWidth: 2, start: { x: 140, y: 475 }, width: 620, height: 50, text: 'Key Rule: Match the bottom numbers (denominators), then add the tops!' },
-    ];
-
     return {
       coordinateFrame: { origin, width: 900, height: 560, showAxes: false },
       colorPalette: palette,
       stepBlueprints: [
-        { stepNumber: 1, title: 'Different-Sized Slices', explanation: '1/2 has bigger slices than 1/3, so we cannot add them directly yet.', elements: step1 },
-        { stepNumber: 2, title: 'Find a Common Slice Size', explanation: 'Split both circles into 6 equal slices so every slice is the exact same size.', elements: step2 },
-        { stepNumber: 3, title: 'Add Matching Slices', explanation: '1/2 becomes 3/6 and 1/3 becomes 2/6. Together, 3/6 + 2/6 = 5/6.', elements: step3 },
-        { stepNumber: 4, title: 'The Golden Rule of Fractions', explanation: pedagogy.progressionStages[3]?.narrationScript || 'Always match the denominators first, then add the numerators!', elements: step4 },
+        {
+          stepNumber: 1,
+          title: 'Different-Sized Slices (1/2 + 1/3)',
+          explanation: '1/2 has bigger slices than 1/3, so we cannot add them directly yet.',
+          narration: 'Look at the two fraction pies on screen: one half on the left has large slices, while one third on the right has smaller slices.',
+          captionHighlight: 'Different slice sizes!',
+          visualProps: [
+            { kind: 'fraction', numerator: 1, denominator: 2, label: '1/2' },
+            { kind: 'operator', symbol: '+' },
+            { kind: 'fraction', numerator: 1, denominator: 3, label: '1/3' },
+          ],
+          elements: [],
+        },
+        {
+          stepNumber: 2,
+          title: 'Split Both Into Equal Slices (LCD = 6)',
+          explanation: 'Cut both pies into 6 equal slices so every piece is the exact same size.',
+          narration: 'Watch as we split each pie into six equal pieces so both fractions share the same slice size.',
+          captionHighlight: '1/2 = 3/6  and  1/3 = 2/6',
+          visualProps: [
+            { kind: 'fraction', numerator: 3, denominator: 6, label: '1/2 = 3/6' },
+            { kind: 'operator', symbol: '+' },
+            { kind: 'fraction', numerator: 2, denominator: 6, label: '1/3 = 2/6' },
+          ],
+          elements: [],
+        },
+        {
+          stepNumber: 3,
+          title: 'Add the Matching Slices',
+          explanation: 'Now add the numerators: 3/6 + 2/6 = 5/6.',
+          narration: 'With matching sixths on both sides, we simply count three slices plus two slices to get five sixths.',
+          captionHighlight: '3/6 + 2/6 = 5/6',
+          visualProps: [
+            { kind: 'fraction', numerator: 3, denominator: 6, label: '3/6' },
+            { kind: 'operator', symbol: '+' },
+            { kind: 'fraction', numerator: 2, denominator: 6, label: '2/6' },
+            { kind: 'operator', symbol: '=' },
+            { kind: 'fraction', numerator: 5, denominator: 6, label: '5/6' },
+          ],
+          elements: [],
+        },
+        {
+          stepNumber: 4,
+          title: 'The Golden Rule of Fractions',
+          explanation: pedagogy.progressionStages[3]?.narrationScript || 'Always match the denominators first, then add the numerators!',
+          narration: 'Here is the finished result: five out of six equal slices shaded, showing why matching denominators comes first.',
+          captionHighlight: 'Match denominators, then add tops!',
+          visualProps: [
+            { kind: 'fraction', numerator: 5, denominator: 6, label: '5/6 Total' },
+          ],
+          elements: [],
+        },
       ],
     };
   }
@@ -1562,18 +1583,22 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
             explanation = fallbackSpatial.stepBlueprints[idx]?.explanation || '';
           }
 
-          const hasVisualProps = Array.isArray(s.visualProps) && s.visualProps.length > 0;
+          const fbStep = fallbackSpatial.stepBlueprints[idx];
+          const filteredVisualProps = Array.isArray(s.visualProps)
+            ? s.visualProps.filter((p: any) => p?.kind !== 'emoji' || !fbStep?.elements?.length)
+            : fbStep?.visualProps;
+          const hasVisualProps = Array.isArray(filteredVisualProps) && filteredVisualProps.length > 0;
           const rawElements =
             s.elements && s.elements.length > 0
               ? s.elements
               : hasVisualProps
                 ? []
-                : fallbackSpatial.stepBlueprints[idx]?.elements || [];
+                : fbStep?.elements || [];
           const normalizedElements =
             rawElements.length > 0
               ? PromptPipeline.getInstance().validateAndNormalizeElements(
                   rawElements,
-                  fallbackSpatial.stepBlueprints[idx]?.elements || []
+                  fbStep?.elements || []
                 )
               : [];
 
@@ -1582,11 +1607,11 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
               ? s.narration.trim()
               : typeof s.voiceover === 'string' && s.voiceover.trim()
                 ? s.voiceover.trim()
-                : undefined;
+                : fbStep?.narration;
 
           return {
             step: stepNum,
-            title: s.title || mdEntry?.title || fallbackSpatial.stepBlueprints[idx]?.title || `Step ${stepNum}`,
+            title: s.title || mdEntry?.title || fbStep?.title || `Step ${stepNum}`,
             explanation,
             narration: explicitNarration,
             videoQuery:
@@ -1595,8 +1620,10 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
                 : (s.title || mdEntry?.title || '').trim(),
             visualPrompt: typeof s.visualPrompt === 'string' ? s.visualPrompt.trim() : undefined,
             captionHighlight:
-              typeof s.captionHighlight === 'string' ? s.captionHighlight.trim() : undefined,
-            visualProps: Array.isArray(s.visualProps) ? s.visualProps : undefined,
+              typeof s.captionHighlight === 'string'
+                ? s.captionHighlight.trim()
+                : fbStep?.captionHighlight,
+            visualProps: hasVisualProps ? filteredVisualProps : undefined,
             elements: normalizedElements,
           };
         });
@@ -1618,7 +1645,9 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
           step: stepNum,
           title: entry.title || fb?.title || `Step ${stepNum}`,
           explanation: entry.text,
-          videoQuery: entry.title || fb?.title || '',
+          narration: fb?.narration,
+          captionHighlight: fb?.captionHighlight,
+          visualProps: fb?.visualProps,
           elements: fb?.elements || [],
         };
       });
@@ -1635,6 +1664,9 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
         step: s.stepNumber,
         title: s.title,
         explanation: s.explanation,
+        narration: s.narration,
+        captionHighlight: s.captionHighlight,
+        visualProps: s.visualProps,
         elements: s.elements,
       })),
       reasoning: extractedReasoning,
@@ -1696,6 +1728,9 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
       step: s.stepNumber,
       title: s.title,
       explanation: s.explanation,
+      narration: s.narration,
+      captionHighlight: s.captionHighlight,
+      visualProps: s.visualProps,
       elements: s.elements,
     }));
 

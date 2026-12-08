@@ -614,6 +614,19 @@ export class BlackboardView {
     const safeIndex = Math.max(0, Math.min(this.currentSteps.length - 1, targetIndex));
     const currentStep = this.currentSteps[safeIndex];
 
+    if (currentStep && currentStep.visualProps && currentStep.visualProps.length > 0 && (!currentStep.elements || currentStep.elements.length === 0)) {
+      return {
+        step: safeIndex + 1,
+        title: currentStep.title || '',
+        explanation: currentStep.explanation || '',
+        narration: currentStep.narration,
+        captionHighlight: currentStep.captionHighlight,
+        visualProps: currentStep.visualProps,
+        takeaway: currentStep.takeaway,
+        elements: [],
+      };
+    }
+
     // If the current step already specifies 2 or more visual elements, it is a complete scene specification!
     // Never stack elements from previous scenes 1, 2, 3 into step 4!
     if (currentStep && currentStep.elements && currentStep.elements.length >= 2) {
@@ -648,6 +661,8 @@ export class BlackboardView {
       title: currentStep?.title || '',
       explanation: currentStep?.explanation || '',
       narration: currentStep?.narration,
+      captionHighlight: currentStep?.captionHighlight,
+      visualProps: currentStep?.visualProps,
       takeaway: currentStep?.takeaway,
       elements: resolvedElements,
     };
