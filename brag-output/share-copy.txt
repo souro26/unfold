@@ -1,0 +1,1 @@
+Built Unfold: an AI visual tutor that sees your screen, animates math & science step-by-step on a blackboard, and coaches by grade level without spoiling the answer.
