@@ -2,9 +2,9 @@
 
 **An AI visual tutor that sees your screen, animates math & science step-by-step on a blackboard, and coaches by grade level without spoiling the answer.**
 
-<video src="https://github.com/souro26/unfold/raw/main/assets/unfold-demo.mp4" poster="https://github.com/souro26/unfold/raw/main/assets/unfold-demo.jpg" controls width="100%"></video>
+[![Watch Unfold Demo (1080p MP4)](assets/unfold-demo.jpg)](https://github.com/souro26/unfold/raw/main/assets/unfold-demo.mp4)
 
-> **[Watch / Download Demo Video (1080p MP4)](https://github.com/souro26/unfold/raw/main/assets/unfold-demo.mp4)**
+> **[▶ Watch / Download Demo Video (1080p MP4)](https://github.com/souro26/unfold/raw/main/assets/unfold-demo.mp4)**
 
 ---
 

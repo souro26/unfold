@@ -70,3 +70,6 @@ scratch/
 unfold_ocr_*.png
 unfold_capture_*.png
 unfold_temp_*.png
+
+# Brag video build output
+brag-output/
