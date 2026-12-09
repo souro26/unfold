@@ -168,7 +168,7 @@ export class AgentOrchestrator {
       const llmStartTime = Date.now();
       const historyPayload = conversationId
         ? ChatMemoryEngine.getInstance().syncAndBuildPromptMemory(conversationId, priorHistory, cleanPrompt)
-            .shortTermMessages
+          .shortTermMessages
         : buildConversationHistoryPayload(priorHistory, 12);
       let rawResponse = await sendMessage(
         finalAgentPrompt,
@@ -1090,46 +1090,69 @@ export class AgentOrchestrator {
 
   private buildPhysicsSpatialBlueprint(origin: Point, palette: any, pedagogy: PedagogySpec): SpatialBlueprint {
     const cx = 450;
-    const cy = 260;
+    const cy = 270;
 
-    // Scene 1: Reference surface, stationary mass m, anchor
+    // Scene 1: Reference surface, stationary mass m, gravity & normal force
     const step1: DrawingElement[] = [
-      { id: 'surface_line', type: 'line', color: 'rgba(255,255,255,0.25)', strokeWidth: 2, start: { x: 120, y: cy + 80 }, end: { x: 780, y: cy + 80 }, text: 'Reference Plane' },
-      { id: 'mass_box', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.1)', strokeWidth: 3, start: { x: cx - 60, y: cy - 20 }, width: 120, height: 100, text: 'Mass [m]' },
-      { id: 'center_dot', type: 'circle', color: palette.text, strokeWidth: 2, start: { x: cx, y: cy + 30 }, radius: 5, text: 'Center of Mass' },
-      { id: 'gravity_vec', type: 'arrow', color: palette.auxiliary, strokeWidth: 2.5, start: { x: cx, y: cy + 30 }, end: { x: cx, y: cy + 140 }, text: 'W = m·g' },
-      { id: 'badge_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 100, y: 60 }, width: 260, height: 50, text: `${pedagogy.concept}: Setup` },
+      { id: 'badge_title', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.08)', strokeWidth: 1.5, start: { x: 90, y: 45 }, width: 320, height: 48, text: `${pedagogy.concept}: Free-Body` },
+      { id: 'surface_line', type: 'line', color: 'rgba(255,255,255,0.28)', strokeWidth: 2, start: { x: 120, y: cy + 50 }, end: { x: 780, y: cy + 50 }, text: 'Surface' },
+      { id: 'mass_box', type: 'rect', color: palette.primary, fill: 'rgba(0, 240, 255, 0.12)', strokeWidth: 3, start: { x: cx - 60, y: cy - 50 }, width: 120, height: 100, text: 'Mass (m)' },
+      { id: 'normal_force', type: 'arrow', color: palette.secondary, strokeWidth: 3, start: { x: cx, y: cy - 50 }, end: { x: cx, y: cy - 145 }, text: 'Normal F_N' },
+      { id: 'gravity_vec', type: 'arrow', color: palette.auxiliary, strokeWidth: 3, start: { x: cx, y: cy + 50 }, end: { x: cx, y: cy + 145 }, text: 'Gravity mg' },
     ];
 
     // Scene 2: Applied Force vector F and velocity vector v
     const step2: DrawingElement[] = [
       ...step1,
-      { id: 'applied_force', type: 'arrow', color: palette.highlight, strokeWidth: 4, start: { x: cx + 60, y: cy + 30 }, end: { x: cx + 240, y: cy + 30 }, text: 'Applied Force F⃗' },
-      { id: 'vel_vector', type: 'arrow', color: palette.accent, strokeWidth: 3, start: { x: cx - 60, y: cy - 50 }, end: { x: cx + 100, y: cy - 50 }, text: 'Velocity v⃗' },
+      { id: 'applied_force', type: 'arrow', color: palette.highlight, strokeWidth: 4, start: { x: cx + 60, y: cy }, end: { x: cx + 250, y: cy }, text: 'Applied Force F' },
+      { id: 'vel_vector', type: 'arrow', color: palette.accent, strokeWidth: 3, start: { x: cx + 80, y: cy - 70 }, end: { x: cx + 220, y: cy - 70 }, text: 'Velocity v' },
     ];
 
-    // Scene 3: Opposing friction and equilibrium contrast
+    // Scene 3: Opposing friction and net force contrast
     const step3: DrawingElement[] = [
       ...step2,
-      { id: 'friction_force', type: 'arrow', color: palette.auxiliary, strokeWidth: 3, start: { x: cx - 60, y: cy + 75 }, end: { x: cx - 180, y: cy + 75 }, text: 'Friction f⃗' },
-      { id: 'contrast_card', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.1)', strokeWidth: 1.5, start: { x: 530, y: 60 }, width: 280, height: 60, text: 'Net Force: F_net = F_app - f' },
+      { id: 'friction_force', type: 'arrow', color: palette.auxiliary, strokeWidth: 3, start: { x: cx - 60, y: cy + 32 }, end: { x: cx - 220, y: cy + 32 }, text: 'Friction f' },
+      { id: 'contrast_card', type: 'rect', color: palette.auxiliary, fill: 'rgba(255, 184, 108, 0.12)', strokeWidth: 1.5, start: { x: 520, y: 45 }, width: 300, height: 48, text: 'Net Force: F_net = F - f' },
     ];
 
-    // Scene 4: Governing equation card (F = ma) and acceleration vector
+    // Scene 4: Governing equation card (F = ma) cleanly below vectors
     const step4: DrawingElement[] = [
       ...step3,
-      { id: 'accel_vector', type: 'arrow', color: palette.secondary, strokeWidth: 4, start: { x: cx + 60, y: cy - 20 }, end: { x: cx + 220, y: cy - 20 }, text: 'Acceleration a⃗' },
-      { id: 'law_card', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.15)', strokeWidth: 2, start: { x: 300, y: 360 }, width: 300, height: 75, text: "Newton's 2nd Law: F_net = m·a" },
+      { id: 'law_card', type: 'rect', color: palette.secondary, fill: 'rgba(80, 250, 123, 0.16)', strokeWidth: 2, start: { x: 200, y: 445 }, width: 500, height: 56, text: "Newton's 2nd Law: F_net = m·a" },
     ];
 
     return {
-      coordinateFrame: { origin, width: 900, height: 560, showAxes: true },
+      coordinateFrame: { origin, width: 900, height: 560, showAxes: false },
       colorPalette: palette,
       stepBlueprints: [
-        { stepNumber: 1, title: pedagogy.progressionStages[0]?.title || 'Physical Anchor', explanation: pedagogy.progressionStages[0]?.narrationScript || '', elements: step1 },
-        { stepNumber: 2, title: pedagogy.progressionStages[1]?.title || 'Applied Force', explanation: pedagogy.progressionStages[1]?.narrationScript || '', elements: step2 },
-        { stepNumber: 3, title: pedagogy.progressionStages[2]?.title || 'Friction & Equilibrium', explanation: pedagogy.progressionStages[2]?.narrationScript || '', elements: step3 },
-        { stepNumber: 4, title: pedagogy.progressionStages[3]?.title || 'Governing Law', explanation: pedagogy.progressionStages[3]?.narrationScript || '', elements: step4 },
+        {
+          stepNumber: 1,
+          title: pedagogy.progressionStages[0]?.title || 'Balanced Vertical Forces',
+          explanation: pedagogy.progressionStages[0]?.narrationScript || 'Gravity pulls down while the surface pushes up equally.',
+          narration: 'Look at the block on the surface: gravity pulls straight down while the normal force balances it upward.',
+          elements: step1,
+        },
+        {
+          stepNumber: 2,
+          title: pedagogy.progressionStages[1]?.title || 'Applied Force & Velocity',
+          explanation: pedagogy.progressionStages[1]?.narrationScript || 'An unbalanced horizontal push accelerates the mass forward.',
+          narration: 'Now watch the red applied force arrow push to the right, setting the velocity vector in motion.',
+          elements: step2,
+        },
+        {
+          stepNumber: 3,
+          title: pedagogy.progressionStages[2]?.title || 'Friction & Net Force',
+          explanation: pedagogy.progressionStages[2]?.narrationScript || 'Friction opposes motion; net force is the difference F - f.',
+          narration: 'Notice the orange friction arrow pulling backward along the surface—net force is what remains.',
+          elements: step3,
+        },
+        {
+          stepNumber: 4,
+          title: pedagogy.progressionStages[3]?.title || 'Governing Law (F = ma)',
+          explanation: pedagogy.progressionStages[3]?.narrationScript || 'Net force equals mass times acceleration: F_net = m·a.',
+          narration: 'Across the bottom card sits Newtons second law: the net unbalanced force drives the acceleration.',
+          elements: step4,
+        },
       ],
     };
   }
@@ -1476,10 +1499,10 @@ export class AgentOrchestrator {
     const conversationContext =
       shortTermHistory.length > 0
         ? `\nONGOING TUTORIAL DIALOGUE HISTORY (THIS CHAT ONLY):\n` +
-          shortTermHistory
-            .map((m) => `${m.role === 'user' ? 'Student' : 'Master Teacher'}: "${m.content.slice(0, 300)}"`)
-            .join('\n') +
-          '\n'
+        shortTermHistory
+          .map((m) => `${m.role === 'user' ? 'Student' : 'Master Teacher'}: "${m.content.slice(0, 300)}"`)
+          .join('\n') +
+        '\n'
         : '';
 
     // Strictly per-chat long-term & compacted memory (zero overlap across chats)
@@ -1597,9 +1620,9 @@ INSTRUCTIONS FOR HUMAN-STYLE TEACHING & VIDEO VOICEOVER:
           const normalizedElements =
             rawElements.length > 0
               ? PromptPipeline.getInstance().validateAndNormalizeElements(
-                  rawElements,
-                  fbStep?.elements || []
-                )
+                rawElements,
+                fbStep?.elements || []
+              )
               : [];
 
           const explicitNarration =
